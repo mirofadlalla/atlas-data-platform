@@ -1,0 +1,10 @@
+# Airflow
+orchestration/logs/
+orchestration/airflow.db
+
+# Python
+__pycache__/
+*.pyc
+
+# Env
+.env

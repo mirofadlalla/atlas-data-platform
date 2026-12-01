@@ -1,0 +1,51 @@
+customer_id,first_name,last_name,email,country,created_at
+C0001,Ali,Hassan,ali.hassan1@example.com,Egypt,2026-04-20
+C0002,Ahmed,Mohamed,ahmed.mohamed2@example.com,Egypt,2026-01-22
+C0003,Ali,Adel,ali.adel3@example.com,Saudi Arabia,2026-01-14
+C0004,Youssef,Ibrahim,youssef.ibrahim4@example.com,Egypt,2025-12-16
+C0005,Omar,Mohamed,omar.mohamed5@example.com,Egypt,2026-08-16
+C0006,Youssef,Hassan,youssef.hassan6@example.com,Saudi Arabia,2026-03-12
+C0007,Ali,Adel,ali.adel7@example.com,Saudi Arabia,2026-09-06
+C0008,Sara,Mohamed,sara.mohamed8@example.com,UAE,2026-09-28
+C0009,Mona,Hassan,mona.hassan9@example.com,Egypt,2026-11-23
+C0010,Sara,Fadl,sara.fadl10@example.com,UAE,2026-02-18
+C0011,Ahmed,Fadl,ahmed.fadl11@example.com,Egypt,2026-01-17
+C0012,Sara,Hassan,sara.hassan12@example.com,UAE,2026-05-26
+C0013,Youssef,Fadl,youssef.fadl13@example.com,Egypt,2026-07-24
+C0014,Youssef,Hassan,youssef.hassan14@example.com,UAE,2026-01-10
+C0015,Youssef,Fadl,youssef.fadl15@example.com,Saudi Arabia,2026-10-13
+C0016,Nour,Fadl,nour.fadl16@example.com,Saudi Arabia,2026-03-09
+C0017,Ali,Hassan,ali.hassan17@example.com,Egypt,2026-11-04
+C0018,Ahmed,Fadl,ahmed.fadl18@example.com,Egypt,2026-03-30
+C0019,Nour,Hassan,nour.hassan19@example.com,UAE,2026-04-22
+C0020,Sara,Adel,sara.adel20@example.com,UAE,2026-02-22
+C0021,Mona,Fadl,mona.fadl21@example.com,Egypt,2026-11-09
+C0022,Mona,Adel,mona.adel22@example.com,Saudi Arabia,2026-10-28
+C0023,Omar,Khaled,omar.khaled23@example.com,Saudi Arabia,2026-02-26
+C0024,Youssef,Adel,youssef.adel24@example.com,Egypt,2026-02-22
+C0025,Sara,Ibrahim,sara.ibrahim25@example.com,UAE,2026-10-24
+C0026,Ali,Khaled,ali.khaled26@example.com,Egypt,2026-11-16
+C0027,Mona,Hassan,mona.hassan27@example.com,Egypt,2025-12-17
+C0028,Nour,Fadl,nour.fadl28@example.com,UAE,2026-04-17
+C0029,Omar,Mohamed,omar.mohamed29@example.com,Saudi Arabia,2026-05-11
+C0030,Ahmed,Adel,ahmed.adel30@example.com,UAE,2026-06-21
+C0031,Ali,Ibrahim,ali.ibrahim31@example.com,Egypt,2026-04-15
+C0032,Ahmed,Mohamed,ahmed.mohamed32@example.com,Saudi Arabia,2026-09-14
+C0033,Youssef,Fadl,youssef.fadl33@example.com,Saudi Arabia,2026-09-26
+C0034,Sara,Khaled,sara.khaled34@example.com,UAE,2026-06-04
+C0035,Ahmed,Mohamed,ahmed.mohamed35@example.com,Saudi Arabia,2026-08-10
+C0036,Omar,Hassan,omar.hassan36@example.com,Egypt,2026-02-17
+C0037,Ali,Mohamed,ali.mohamed37@example.com,Saudi Arabia,2026-07-05
+C0038,Youssef,Hassan,youssef.hassan38@example.com,UAE,2026-06-14
+C0039,Youssef,Ibrahim,youssef.ibrahim39@example.com,Saudi Arabia,2026-04-08
+C0040,Youssef,Hassan,youssef.hassan40@example.com,Saudi Arabia,2026-01-28
+C0041,Ali,Khaled,ali.khaled41@example.com,UAE,2026-10-25
+C0042,Mona,Hassan,mona.hassan42@example.com,UAE,2026-07-11
+C0043,Ahmed,Ibrahim,ahmed.ibrahim43@example.com,Egypt,2026-04-14
+C0044,Youssef,Mohamed,youssef.mohamed44@example.com,Saudi Arabia,2026-01-24
+C0045,Nour,Adel,nour.adel45@example.com,UAE,2026-10-24
+C0046,Youssef,Khaled,youssef.khaled46@example.com,Egypt,2026-02-17
+C0047,Mona,Mohamed,mona.mohamed47@example.com,Saudi Arabia,2026-08-29
+C0048,Omar,Khaled,omar.khaled48@example.com,UAE,2026-08-08
+C0049,Omar,Hassan,omar.hassan49@example.com,UAE,2026-05-07
+C0050,Ahmed,Hassan,ahmed.hassan50@example.com,Egypt,2026-09-17

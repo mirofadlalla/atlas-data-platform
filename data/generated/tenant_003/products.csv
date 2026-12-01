@@ -1,0 +1,11 @@
+product_id,product_name,category,unit_price
+P001,Laptop,Electronics,1200
+P002,Mouse,Electronics,25
+P003,Keyboard,Electronics,75
+P004,Monitor,Electronics,350
+P005,Desk,Furniture,220
+P006,Chair,Furniture,180
+P007,Notebook,Stationery,5
+P008,Pen,Stationery,2
+P009,Backpack,Accessories,45
+P010,Headphones,Electronics,90
