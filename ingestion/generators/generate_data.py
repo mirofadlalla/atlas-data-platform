@@ -3,6 +3,7 @@ a script to generate synthetic data for multiple tenants, including customers, p
 The script allows for schema evolution and the injection of data quality issues for testing purposes.
 The generated data is saved in CSV format in a specified directory structure.
 '''
+import argparse
 import csv
 import random
 from pathlib import Path
@@ -12,6 +13,7 @@ from datetime import date, timedelta
 # BASE_DIR = Path("data/generated")
 BASE_DIR = Path(__file__).resolve().parents[2] / "data" / "generated"
 SEED = 42
+REFERENCE_DATE = date(2026, 12, 1)
 
 random.seed(SEED)
 
@@ -34,8 +36,8 @@ PRODUCTS = [
 STATUSES = ["pending", "processing", "shipped", "delivered", "cancelled"]
 
 
-def random_date(start_days_ago=365):
-    start = date.today() - timedelta(days=start_days_ago)
+def random_date(start_days_ago=365, reference_date=REFERENCE_DATE):
+    start = reference_date - timedelta(days=start_days_ago)
     return start + timedelta(days=random.randint(0, start_days_ago))
 
 
@@ -55,7 +57,7 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def generate_customers(count=50):
+def generate_customers(count=50, reference_date=REFERENCE_DATE):
     customers = []
 
     for i in range(1, count + 1):
@@ -68,7 +70,7 @@ def generate_customers(count=50):
             "last_name": last,
             "email": f"{first.lower()}.{last.lower()}{i}@example.com",
             "country": random.choice(["Egypt", "UAE", "Saudi Arabia"]),
-            "created_at": random_date().isoformat(),
+            "created_at": random_date(reference_date=reference_date).isoformat(),
         })
 
     return customers
@@ -86,11 +88,11 @@ def generate_products():
     ]
 
 
-def generate_orders(customers, count=100, schema_evolution=False):
+def generate_orders(customers, count=100, schema_evolution=False, reference_date=REFERENCE_DATE):
     orders = []
 
     for i in range(1, count + 1):
-        order_date = random_date()
+        order_date = random_date(reference_date=reference_date)
         order = {
             "order_id": f"O{i:05d}",
             "customer_id": random.choice(customers)["customer_id"],
@@ -143,7 +145,7 @@ def generate_order_items(orders, products):
     return items
 
 
-def generate_returns(order_items):
+def generate_returns(order_items, reference_date=REFERENCE_DATE):
     returns = []
 
     eligible_items = random.sample(
@@ -155,7 +157,7 @@ def generate_returns(order_items):
         returns.append({
             "return_id": f"R{i:05d}",
             "order_item_id": item["order_item_id"],
-            "return_date": random_date(90).isoformat(),
+            "return_date": random_date(90, reference_date=reference_date).isoformat(),
             "refund_amount": item["subtotal"],
             "reason": random.choice([
                 "damaged",
@@ -182,17 +184,18 @@ def inject_quality_issues(customers, orders, items, returns):
     returns[0]["refund_amount"] = -100
 
 
-def generate_tenant(tenant_id):
-    customers = generate_customers()
+def generate_tenant(tenant_id, reference_date=REFERENCE_DATE):
+    customers = generate_customers(reference_date=reference_date)
     products = generate_products()
 
     orders = generate_orders(
         customers,
         schema_evolution=(tenant_id == "tenant_003"),
+        reference_date=reference_date,
     )
 
     items = generate_order_items(orders, products)
-    returns = generate_returns(items)
+    returns = generate_returns(items, reference_date=reference_date)
 
     if tenant_id == "tenant_002":
         inject_quality_issues(customers, orders, items, returns)
@@ -213,16 +216,28 @@ def generate_tenant(tenant_id):
     print(f"     Returns: {len(returns)}")
 
 
-def main():
+def main(reference_date=REFERENCE_DATE):
+    random.seed(SEED)
+
     for tenant_id in [
         "tenant_001",
         "tenant_002",
         "tenant_003",
     ]:
-        generate_tenant(tenant_id)
+        generate_tenant(tenant_id, reference_date=reference_date)
 
     print("\nSynthetic data generation completed.")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(
+        description="Generate deterministic synthetic multi-tenant CSV datasets."
+    )
+    parser.add_argument(
+        "--reference-date",
+        type=date.fromisoformat,
+        default=REFERENCE_DATE,
+        help="Anchor date (YYYY-MM-DD) for deterministic date generation.",
+    )
+    args = parser.parse_args()
+    main(reference_date=args.reference_date)

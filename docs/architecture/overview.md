@@ -199,16 +199,17 @@ The ingestion manifest tracks file-level execution and storage information.
 
 ## 8. Orchestration
 
-Apache Airflow is deployed with LocalExecutor.
+Apache Airflow is deployed with `LocalExecutor` and a PostgreSQL metadata backend.
 
 Current capabilities:
 
 - PostgreSQL metadata backend.
 - Webserver and scheduler.
-- DAG discovery.
-- Initial test DAG execution.
+- DAG discovery with zero import errors.
+- `atlas_bronze_pipeline` orchestrating `generate_synthetic_data >> ingest_bronze >> verify_bronze >> verify_manifest`.
+- Retry policy (`2` retries, `30s` delay), task execution timeouts, DAG run timeout, failure callback logging, and idempotent reruns.
 
-Next milestone: orchestrate the complete Bronze ingestion workflow through Airflow.
+Next milestone: Silver layer data cleaning and standardization.
 
 ## 9. Atlas AI Integration
 
@@ -257,8 +258,8 @@ Implemented and verified:
 - Bronze Parquet ingestion.
 - Ingestion manifest.
 - Checksum-based idempotency.
-- Bronze validation.
-- Initial Airflow deployment and test DAG.
+- Bronze validation and PostgreSQL manifest consistency validation.
+- Airflow Bronze pipeline orchestration (`atlas_bronze_pipeline`), retries, timeouts, and failure propagation.
 - Local PySpark execution.
 
 Not yet implemented end-to-end:
@@ -267,7 +268,6 @@ Not yet implemented end-to-end:
 - Gold dimensional models.
 - dbt execution.
 - ClickHouse ingestion and analytical models.
-- Production Airflow Bronze DAG.
 - Atlas AI warehouse integration.
 
 This document describes the current implementation and intended target architecture. Planned components are explicitly distinguished from verified functionality.

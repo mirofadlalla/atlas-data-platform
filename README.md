@@ -136,12 +136,9 @@ A second ingestion run correctly skips already successful files.
 
 ### 6. Airflow
 
-- Airflow infrastructure deployed.
-- PostgreSQL metadata database configured.
-- LocalExecutor enabled.
-- Initial test DAG successfully executed.
-
-Bronze ingestion orchestration is the next integration milestone.
+- Airflow 2.10.5 infrastructure deployed with PostgreSQL metadata backend and `LocalExecutor`.
+- `atlas_foundation_test` and `atlas_generate_synthetic_data` DAGs available for standalone checks.
+- End-to-end Bronze orchestration DAG `atlas_bronze_pipeline` implemented and verified (`generate_synthetic_data >> ingest_bronze >> verify_bronze >> verify_manifest`), with retries (`2` retries, `30s` delay), task/DAG timeouts, failure callbacks, and idempotent reruns.
 
 ## Project Structure
 
@@ -242,6 +239,18 @@ python3 scripts/ingest_bronze.py
 python3 scripts/verify_bronze.py
 ```
 
+### Verify Ingestion Manifest
+
+```bash
+python3 scripts/verify_manifest.py
+```
+
+### Run Automated Tests (inside Airflow container)
+
+```bash
+docker exec atlas-airflow-scheduler python -m unittest discover -s /opt/airflow/tests -v
+```
+
 ### Access Services
 
 | Service | URL |
@@ -264,7 +273,7 @@ python3 scripts/verify_bronze.py
 - [x] Bronze data validation.
 - [x] Initial Airflow deployment and test DAG.
 - [x] Local PySpark execution test.
-- [ ] Airflow orchestration for Bronze ingestion.
+- [x] Airflow orchestration for Bronze ingestion.
 - [ ] Silver layer data cleaning and standardization.
 - [ ] PySpark transformation pipelines.
 - [ ] dbt models and data quality tests.

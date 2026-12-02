@@ -7,22 +7,30 @@ from datetime import datetime, timezone
 import boto3
 import duckdb
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = PROJECT_ROOT / "data" / "generated"
 TEMP_DIR = PROJECT_ROOT / "data" / "bronze_temp"
 
 BUCKET = "atlas-data-lake"
-ENDPOINT =os.getenv(
+ENDPOINT = os.getenv(
     "S3_ENDPOINT_URL",
     "http://minio:9000"
 )
 
-from init_metadata import (
-    ensure_manifest_table,
-    get_manifest_status,
-    record_manifest,
-)
+try:
+    from init_metadata import (
+        ensure_manifest_table,
+        get_manifest_status,
+        record_manifest,
+    )
+except ImportError:
+    from scripts.init_metadata import (
+        ensure_manifest_table,
+        get_manifest_status,
+        record_manifest,
+    )
 
 config=Config(
     signature_version="s3v4",
@@ -192,6 +200,18 @@ def ingest_file(csv_path: Path, tenant_id: str):
 #     print("\nBronze ingestion completed.")
 
 # 2. خلّي فشل ملف ما يوقفش بقية الملفات
+def ensure_bucket_exists(client, bucket_name: str):
+    try:
+        client.head_bucket(Bucket=bucket_name)
+    except ClientError as exc:
+        error_code = str(exc.response.get("Error", {}).get("Code", ""))
+        if error_code in {"404", "NoSuchBucket", "NotFound"}:
+            client.create_bucket(Bucket=bucket_name)
+            print(f"Created S3 bucket: {bucket_name}")
+        else:
+            raise
+
+
 def main():
     if not DATA_DIR.exists():
         raise FileNotFoundError(
@@ -199,6 +219,7 @@ def main():
         )
 
     ensure_manifest_table()
+    ensure_bucket_exists(s3, BUCKET)
 
     failures = []
 

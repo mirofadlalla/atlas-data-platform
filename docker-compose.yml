@@ -80,6 +80,7 @@ services:
       - ./ingestion:/opt/airflow/ingestion
       - ./data:/opt/airflow/data
       - ./scripts:/opt/airflow/scripts
+      - ./tests:/opt/airflow/tests
     command: >
       bash -c "airflow db migrate &&
       (airflow users create
@@ -110,6 +111,7 @@ services:
       - ./ingestion:/opt/airflow/ingestion
       - ./data:/opt/airflow/data
       - ./scripts:/opt/airflow/scripts
+      - ./tests:/opt/airflow/tests
     ports:
       - "8080:8080"
     command: webserver
@@ -135,6 +137,7 @@ services:
       - ./ingestion:/opt/airflow/ingestion
       - ./data:/opt/airflow/data
       - ./scripts:/opt/airflow/scripts
+      - ./tests:/opt/airflow/tests
     command: scheduler
     restart: unless-stopped
 
