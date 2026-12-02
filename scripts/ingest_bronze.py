@@ -13,7 +13,10 @@ DATA_DIR = PROJECT_ROOT / "data" / "generated"
 TEMP_DIR = PROJECT_ROOT / "data" / "bronze_temp"
 
 BUCKET = "atlas-data-lake"
-ENDPOINT = "http://localhost:9000"
+ENDPOINT =os.getenv(
+    "S3_ENDPOINT_URL",
+    "http://minio:9000"
+)
 
 from init_metadata import (
     ensure_manifest_table,
@@ -113,7 +116,7 @@ def ingest_file(csv_path: Path, tenant_id: str):
         # - تابع لأنهي Tenant؟
         # - تابع لأنهي Dataset؟
         # - جه من أنهي Source File؟
-        - اتعمله Ingestion إمتى؟
+        # - اتعمله Ingestion إمتى؟
         query = f"""
             COPY (
                 SELECT

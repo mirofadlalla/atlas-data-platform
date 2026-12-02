@@ -6,9 +6,14 @@ from pathlib import Path
 import boto3
 import duckdb
 
+ENDPOINT =os.getenv(
+    "S3_ENDPOINT_URL",
+    "http://minio:9000"
+)
+
 s3 = boto3.client(
     "s3",
-    endpoint_url="http://localhost:9000",
+    endpoint_url=ENDPOINT,
     aws_access_key_id=os.environ["MINIO_ROOT_USER"],
     aws_secret_access_key=os.environ["MINIO_ROOT_PASSWORD"],
     region_name="us-east-1",
