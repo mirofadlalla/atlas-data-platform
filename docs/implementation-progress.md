@@ -48,6 +48,21 @@ Verification status:
 - Live Airflow DAG Run 2 (`phase2_e2e_run2_1796174314`): **success** (idempotent rerun; `ingest_bronze` logged `SKIPPED` for all 15 files).
 - Live Airflow Failure & Retry Run (`phase2_e2e_fail_1796174381` with temporary S3 anomaly): `verify_bronze` retried 2 times (3 total attempts), logged `on_failure_callback`, transitioned to `failed`, propagated `upstream_failed` to `verify_manifest`, and marked DAG run `failed` (test object cleaned up afterward).
 
+### Bronze Validation Engine Refactor (Implementation Complete; Airflow Integration & Full Suite Pending)
+
+Completed in this refactor:
+
+1. Extended PostgreSQL metadata schema in `scripts/init_metadata.py` (`ingestion_runs`, `ingestion_run_files`, `dataset_schemas`, `validation_runs`, `validation_results`, plus `file_size_bytes` and `parquet_checksum` on `ingestion_manifest`) while preserving `UNIQUE (tenant_id, dataset, checksum)` compatibility.
+2. Implemented modular metadata-driven validation engine under `quality/bronze/` (`config.py`, `manifest_repository.py`, `s3_storage.py`, `parquet_validator.py`, `tenant_validator.py`, `schema_validator.py`, `validation_report.py`, `validation_engine.py`) exposing `validate_ingestion(run_id)`.
+3. Updated `scripts/ingest_bronze.py` to track `run_id`, `SKIPPED` run-file links, `file_size_bytes`, and `parquet_checksum`.
+4. Refactored `scripts/verify_bronze.py` and `scripts/verify_manifest.py` to use `validate_ingestion(run_id)` and run-scoped manifest/S3 reconciliation without hardcoded tenants, datasets, file counts, or row counts.
+
+Verification status for this refactor:
+
+- `python3 -m py_compile` passed across all 14 created/modified Python files.
+- Host DuckDB/validator smoke check passed against local Parquet fixtures (`data/bronze_temp/tenant_001/orders` and `tenant_003/orders`).
+- Pending: Airflow DAG & `docker-compose.yml` `./quality` mount integration (Phase 4), synthetic multi-tenant/failure test suite (Phase 5), and live Docker end-to-end verification (Phase 6).
+
 ---
 
 ## Remaining Tasks
@@ -60,6 +75,6 @@ Verification status:
 
 ## Known Limitations
 
-- `atlas_bronze_pipeline` currently runs on manual trigger (`schedule=None`) and validates the 3 synthetic tenants (`tenant_001`–`tenant_003`, 15 datasets, 1,301 expected rows).
-- `verify_bronze.py` expects exactly the 15 active Bronze Parquet files under `bronze/`; multi-date historical Bronze accumulation will require manifest-scoped or latest-partition filtering when continuous daily batches are introduced in later phases.
+- `atlas_bronze_pipeline` currently runs on manual trigger (`schedule=None`) and still invokes the 4-task Phase 2 DAG (`generate_synthetic_data >> ingest_bronze >> verify_bronze >> verify_manifest`); updating the DAG to `bronze_validation >> persist_validation_report >> silver_gate` and mounting `./quality` in `docker-compose.yml` are pending Phase 4.
+- Synthetic multi-tenant and failure-scenario tests for `quality/bronze/` are pending Phase 5, and `tests/test_phase2_bronze_pipeline.py` requires running inside `atlas-airflow-scheduler` (since `apache-airflow` is not installed on the host).
 - Local host execution assumes tools run inside Docker containers (`atlas-airflow-scheduler`) unless Python dependencies are installed on the host.

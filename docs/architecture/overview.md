@@ -156,37 +156,45 @@ Important rules:
 
 ## 5. Ingestion and Idempotency
 
-The Bronze ingestion pipeline:
+The Bronze ingestion pipeline (`scripts/ingest_bronze.py`):
 
-1. Discovers generated CSV files.
-2. Calculates SHA-256 checksums.
-3. Checks the PostgreSQL ingestion manifest.
-4. Skips files already marked `SUCCESS`.
-5. Uses DuckDB to convert CSV into Parquet.
-6. Adds ingestion metadata.
-7. Uploads the Parquet artifact to object storage.
-8. Records the result in PostgreSQL.
+1. Resolves a `run_id` (`--run-id`, `ATLAS_RUN_ID`, `AIRFLOW_CTX_DAG_RUN_ID`, or generated CLI ID) and creates an `ingestion_runs` entry (`RUNNING`).
+2. Discovers tenant directories and CSV files dynamically.
+3. Calculates source CSV SHA-256 checksums.
+4. Checks `ingestion_manifest`; if already `SUCCESS`, skips S3 upload and records `outcome = 'SKIPPED'` in `ingestion_run_files` linked to the existing `manifest_id`.
+5. Uses DuckDB to convert CSV into ZSTD Parquet and adds metadata (`tenant_id`, `dataset`, `source_file`, `ingested_at`).
+6. Computes Parquet `file_size_bytes` and `parquet_checksum`, uploads to object storage, and records `SUCCESS`/`FAILED` in `ingestion_manifest` and `ingestion_run_files`.
+7. Finalizes `ingestion_runs` status (`SUCCESS`, `PARTIAL_FAILURE`, or `FAILED`).
 
-The manifest enforces uniqueness on:
+The manifest enforces artifact uniqueness on:
 
 ```sql
 UNIQUE (tenant_id, dataset, checksum)
 ```
 
-Current verified state:
-
-- 15 successfully ingested files.
-- 1,301 total rows.
-- Repeated ingestion skips previously successful files.
-
-## 6. Metadata Architecture
+## 6. Metadata Architecture & Validation
 
 PostgreSQL currently hosts two separate databases:
 
-- `atlas_metadata`: data platform metadata and ingestion manifest.
+- `atlas_metadata`: data platform metadata, run tracking, schema registry, and validation results.
 - `airflow`: Airflow orchestration metadata.
 
-The ingestion manifest tracks file-level execution and storage information.
+Core tables in `atlas_metadata`:
+
+- `ingestion_manifest`: content-addressed Bronze Parquet artifacts (`UNIQUE (tenant_id, dataset, checksum)`).
+- `ingestion_runs`: run-level ingestion execution status and expected file count.
+- `ingestion_run_files`: per-run file outcomes (`SUCCESS`, `FAILED`, `SKIPPED`) linking runs to `ingestion_manifest`.
+- `dataset_schemas`: active and historical per-`(tenant_id, dataset)` schema versions and required-column contracts.
+- `validation_runs` & `validation_results`: persisted run-level summaries and per-file technical validation outcomes.
+
+### Bronze Validation Engine (`quality/bronze/`)
+
+`validate_ingestion(run_id)` performs metadata-driven technical checks without hardcoded tenants, datasets, or row counts:
+
+- **Dynamic S3 Discovery (`s3_storage.py`)**: Paginated `list_objects_v2` scoped to partition prefixes touched by the run, reconciling expected, missing, unexpected, and duplicate registrations.
+- **File & Quality Inspection (`parquet_validator.py`)**: Single-pass DuckDB `DESCRIBE` + SQL aggregation checking readability, S3 size/Parquet checksum parity, manifest-vs-Parquet row counts, empty-dataset policy, metadata nulls, and optional per-dataset policies.
+- **Tenant & Dataset Isolation (`tenant_validator.py`)**: Verifies partition paths and Parquet `tenant_id`/`dataset` columns strictly match trusted manifest metadata.
+- **Schema Evolution (`schema_validator.py`)**: Compares actual schemas against `dataset_schemas` per `(tenant_id, dataset)`, supporting additive evolution while blocking removed required columns or incompatible type changes.
 
 ## 7. Processing Engines
 
@@ -255,15 +263,16 @@ Implemented and verified:
 - PostgreSQL metadata.
 - S3-compatible storage.
 - Synthetic multi-tenant data.
-- Bronze Parquet ingestion.
-- Ingestion manifest.
-- Checksum-based idempotency.
-- Bronze validation and PostgreSQL manifest consistency validation.
+- Bronze Parquet ingestion with run tracking (`ingestion_runs`, `ingestion_run_files`).
+- Ingestion manifest with Parquet size/checksum tracking and checksum-based idempotency.
+- Metadata-driven Bronze validation engine (`quality/bronze/`) with schema registry (`dataset_schemas`) and report persistence (`validation_runs`, `validation_results`).
 - Airflow Bronze pipeline orchestration (`atlas_bronze_pipeline`), retries, timeouts, and failure propagation.
 - Local PySpark execution.
 
 Not yet implemented end-to-end:
 
+- Airflow DAG integration for `bronze_validation >> persist_validation_report >> silver_gate` and `./quality` container mount.
+- Multi-tenant / failure-scenario synthetic validation test suite.
 - Silver transformations.
 - Gold dimensional models.
 - dbt execution.
