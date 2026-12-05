@@ -71,6 +71,8 @@ services:
       POSTGRES_DB: atlas_metadata
       POSTGRES_USER: atlas
       S3_ENDPOINT_URL: http://minio:9000
+      PYTHONPATH: /opt/airflow
+      SPARK_LOCAL_IP: "127.0.0.1"
 
     user: "${AIRFLOW_UID:-50000}:0"
     volumes:
@@ -78,6 +80,8 @@ services:
       - ./orchestration/logs:/opt/airflow/logs
       - ./orchestration/plugins:/opt/airflow/plugins
       - ./ingestion:/opt/airflow/ingestion
+      - ./quality:/opt/airflow/quality
+      - ./transform:/opt/airflow/transform
       - ./data:/opt/airflow/data
       - ./scripts:/opt/airflow/scripts
       - ./tests:/opt/airflow/tests
@@ -109,6 +113,8 @@ services:
       - ./orchestration/logs:/opt/airflow/logs
       - ./orchestration/plugins:/opt/airflow/plugins
       - ./ingestion:/opt/airflow/ingestion
+      - ./quality:/opt/airflow/quality
+      - ./transform:/opt/airflow/transform
       - ./data:/opt/airflow/data
       - ./scripts:/opt/airflow/scripts
       - ./tests:/opt/airflow/tests
@@ -135,6 +141,8 @@ services:
       - ./orchestration/logs:/opt/airflow/logs
       - ./orchestration/plugins:/opt/airflow/plugins
       - ./ingestion:/opt/airflow/ingestion
+      - ./quality:/opt/airflow/quality
+      - ./transform:/opt/airflow/transform
       - ./data:/opt/airflow/data
       - ./scripts:/opt/airflow/scripts
       - ./tests:/opt/airflow/tests

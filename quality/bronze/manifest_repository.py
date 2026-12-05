@@ -129,10 +129,9 @@ class ManifestRepository:
         return IngestionRunRecord(*row)
 
     def get_expected_files_for_run(self, run_id: str) -> List[ExpectedFileRecord]: # يجيب الملفات التابعة للـ Run ويربط
-    '''
-    - get_expected_files_for_run(): يجيب الملفات التابعة للـ 
-        Run ويربط ingestion_run_files مع ingestion_manifest للحصول على تفاصيل كل ملف.
-    '''
+        '''
+        يجيب الملفات التابعة للـ Run ويربط ingestion_run_files مع ingestion_manifest للحصول على تفاصيل كل ملف.
+        '''
         with self.get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -261,7 +260,7 @@ class ManifestRepository:
     ) -> RegisteredSchema:
         """Register a new active schema version for (tenant_id, dataset)."""
         col_list = [
-            {"name": str(c["name"]), "type": str(c["type"])} for c in columns
+            {"name": str(col["name"]), "type": str(col["type"])} for col in columns
         ]
         schema_hash = compute_schema_hash(col_list)
         req_cols = list(required_columns or [])

@@ -85,6 +85,7 @@ def main(
     if output_json is not None:
         output_json.parent.mkdir(parents=True, exist_ok=True)
         output_json.write_text(report.to_json(), encoding="utf-8")
+        print(str(output_json))
 
     if fail_on_error and report.status != "PASSED":
         raise SystemExit(1)

@@ -111,16 +111,32 @@ bronze/
         orders-<sha256>.parquet
 ```
 
-### Silver Layer — Planned
+### Silver Layer (`transform/silver/`) — Implemented
 
 Responsible for:
 
-- Removing duplicates.
-- Handling null and invalid values.
-- Standardizing schemas.
-- Validating foreign-key relationships.
-- Handling schema evolution.
-- Producing clean, query-ready datasets.
+- Enforcing the fail-closed Bronze validation gate (`validation_runs.status == 'PASSED'`) before any transformation.
+- Resolving physical Bronze Parquet schemas against `dataset_schemas` (`SilverSchemaRegistry`) and mapping to canonical Silver types (`DECIMAL(18,2)`, `DATE`, `BIGINT`, `STRING`) via `schema_resolver.py`, while preserving additive/unknown columns (`currency`, `sales_channel`, `source_updated_at`, etc.) and rejecting missing required columns or incompatible type changes.
+- Dataset-specific PySpark 4.1.0 transformations (`customers`, `products`, `orders`, `order_items`, `returns`, plus generic pass-through for new datasets) in dependency order (`customers`, `products` -> `orders` -> `order_items` -> `returns`).
+- Trimming strings, normalizing blank strings to `NULL`, validating required fields/formats/ranges/FK references, and resolving duplicates deterministically (`Window` partitioned by natural key, ordered by `ingested_at DESC`, `source_file ASC`, canonical row SHA-256).
+- Isolating invalid records into `quarantine/tenant_id=<t>/dataset=<d>/` with rule IDs, rejection reasons, `source_s3_key`, `ingestion_run_id`, `processing_timestamp`, and `transformation_version`, preserving exact row accounting (`input_rows = accepted_rows + rejected_rows`, `cleaned_rows = accepted_rows - deduplicated_rows`).
+- Stage-and-publish writing to `silver/tenant_id=<t>/dataset=<d>/` with `_manifest.json`, tracked in `silver_processing_runs` and `silver_dataset_outputs`.
+
+Storage layout:
+
+```text
+silver/
+  tenant_id=tenant_001/
+    dataset=orders/
+      part-<token>-00000.parquet
+      _manifest.json
+
+quarantine/
+  tenant_id=tenant_002/
+    dataset=order_items/
+      part-<token>-00000.parquet
+      _manifest.json
+```
 
 ### Gold Layer — Planned
 
@@ -186,6 +202,7 @@ Core tables in `atlas_metadata`:
 - `ingestion_run_files`: per-run file outcomes (`SUCCESS`, `FAILED`, `SKIPPED`) linking runs to `ingestion_manifest`.
 - `dataset_schemas`: active and historical per-`(tenant_id, dataset)` schema versions and required-column contracts.
 - `validation_runs` & `validation_results`: persisted run-level summaries and per-file technical validation outcomes.
+- `silver_processing_runs` & `silver_dataset_outputs`: run-level Silver execution status, input checksums, schema/transformation versions, S3 output prefixes, and row accounting (`input_rows`, `accepted_rows`, `rejected_rows`, `deduplicated_rows`, `cleaned_rows`, `rule_rejection_counts`).
 
 ### Bronze Validation Engine (`quality/bronze/`)
 
@@ -201,7 +218,7 @@ Core tables in `atlas_metadata`:
 | Engine | Responsibility | Current Status |
 |---|---|---|
 | DuckDB | Local analytical processing and Bronze conversion | Implemented |
-| PySpark | Distributed data processing | Local execution tested |
+| PySpark | Distributed Silver processing & Parquet generation | Implemented (local & staged S3) |
 | dbt | SQL modeling and testing | Planned |
 | ClickHouse | Analytical warehouse | Deployed; serving integration planned |
 
@@ -214,10 +231,10 @@ Current capabilities:
 - PostgreSQL metadata backend.
 - Webserver and scheduler.
 - DAG discovery with zero import errors.
-- `atlas_bronze_pipeline` orchestrating `generate_synthetic_data >> ingest_bronze >> verify_bronze >> verify_manifest`.
-- Retry policy (`2` retries, `30s` delay), task execution timeouts, DAG run timeout, failure callback logging, and idempotent reruns.
+- `atlas_bronze_pipeline` orchestrating `generate_data >> ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate >> silver_transform >> silver_validation` with `{{ run_id }}` propagation, XCom report-path handoff (`--no-fail-on-error`), idempotent PostgreSQL persistence, fail-closed Silver gating, PySpark Silver execution, and Silver output verification.
+- Retry policy (`2` retries, `30s` delay; `0` retries on `silver_gate`), task execution timeouts, DAG run timeout, failure callback logging, and idempotent reruns.
 
-Next milestone: Silver layer data cleaning and standardization.
+Next milestone: Gold layer dimensional models & dbt.
 
 ## 9. Atlas AI Integration
 
@@ -266,14 +283,14 @@ Implemented and verified:
 - Bronze Parquet ingestion with run tracking (`ingestion_runs`, `ingestion_run_files`).
 - Ingestion manifest with Parquet size/checksum tracking and checksum-based idempotency.
 - Metadata-driven Bronze validation engine (`quality/bronze/`) with schema registry (`dataset_schemas`) and report persistence (`validation_runs`, `validation_results`).
-- Airflow Bronze pipeline orchestration (`atlas_bronze_pipeline`), retries, timeouts, and failure propagation.
-- Local PySpark execution.
+- Airflow orchestration (`atlas_bronze_pipeline`) with run-scoped Bronze validation persistence, fail-closed `silver_gate`, `silver_transform`, and `silver_validation`, plus `./quality` and `./transform` container mounts.
+- Silver Data Layer (`transform/silver/`, `scripts/run_silver.py`) with Schema Registry integration, Physical-to-Canonical resolution, dataset transformations, Quarantine, and safe S3 publishing.
+- Modular synthetic and live integration test suite (`tests/`).
+- Local PySpark 4.1.0 execution (`staged` S3 mode by default; `s3a` mode optional).
 
 Not yet implemented end-to-end:
 
-- Airflow DAG integration for `bronze_validation >> persist_validation_report >> silver_gate` and `./quality` container mount.
-- Multi-tenant / failure-scenario synthetic validation test suite.
-- Silver transformations.
+- Live Docker container rebuild (`openjdk-17-jre-headless` + `pyspark==4.1.0`) and container end-to-end DAG execution including `silver_transform >> silver_validation`.
 - Gold dimensional models.
 - dbt execution.
 - ClickHouse ingestion and analytical models.

@@ -145,6 +145,64 @@ CREATE TABLE IF NOT EXISTS validation_results (
 
 CREATE INDEX IF NOT EXISTS idx_validation_results_run_id
 ON validation_results (validation_run_id);
+
+CREATE TABLE IF NOT EXISTS silver_processing_runs (
+    silver_run_id UUID PRIMARY KEY,
+    ingestion_run_id VARCHAR(128) NOT NULL REFERENCES ingestion_runs(run_id) ON DELETE CASCADE,
+    attempt_number INT NOT NULL DEFAULT 1,
+    transformation_version VARCHAR(32) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    total_input_rows BIGINT NOT NULL DEFAULT 0,
+    total_accepted_rows BIGINT NOT NULL DEFAULT 0,
+    total_rejected_rows BIGINT NOT NULL DEFAULT 0,
+    total_deduplicated_rows BIGINT NOT NULL DEFAULT 0,
+    total_cleaned_rows BIGINT NOT NULL DEFAULT 0,
+    summary_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    error_message TEXT,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ,
+
+    CONSTRAINT valid_silver_run_status
+        CHECK (status IN ('RUNNING', 'SUCCESS', 'PARTIAL_FAILURE', 'FAILED')),
+
+    CONSTRAINT unique_silver_attempt
+        UNIQUE (ingestion_run_id, attempt_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_silver_runs_ingestion_run
+ON silver_processing_runs (ingestion_run_id);
+
+CREATE TABLE IF NOT EXISTS silver_dataset_outputs (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    silver_run_id UUID NOT NULL REFERENCES silver_processing_runs(silver_run_id) ON DELETE CASCADE,
+    tenant_id VARCHAR(100) NOT NULL,
+    dataset VARCHAR(100) NOT NULL,
+    schema_version INT,
+    canonical_version VARCHAR(32) NOT NULL,
+    transformation_version VARCHAR(32) NOT NULL,
+    input_checksums JSONB NOT NULL DEFAULT '[]'::jsonb,
+    silver_s3_prefix TEXT,
+    quarantine_s3_prefix TEXT,
+    manifest_s3_key TEXT,
+    input_rows BIGINT NOT NULL DEFAULT 0,
+    accepted_rows BIGINT NOT NULL DEFAULT 0,
+    rejected_rows BIGINT NOT NULL DEFAULT 0,
+    deduplicated_rows BIGINT NOT NULL DEFAULT 0,
+    cleaned_rows BIGINT NOT NULL DEFAULT 0,
+    rule_rejection_counts JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(20) NOT NULL,
+    error_message TEXT,
+    published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT valid_silver_output_status
+        CHECK (status IN ('SUCCESS', 'SKIPPED', 'FAILED')),
+
+    CONSTRAINT unique_silver_dataset_output
+        UNIQUE (silver_run_id, tenant_id, dataset)
+);
+
+CREATE INDEX IF NOT EXISTS idx_silver_outputs_tenant_dataset
+ON silver_dataset_outputs (tenant_id, dataset, status);
 """
 
 

@@ -1,4 +1,9 @@
-"""Tenant isolation and dataset/partition consistency validators."""
+"""Tenant isolation and dataset/partition consistency validators.
+الملف ده مسؤول عن Tenant Isolation & Dataset Consistency Validation.
+وده من أهم الملفات في الـ Bronze Validation؛ لأنه بيتأكد إن كل 
+Parquet file تابع للـ Tenant والـ Dataset الصحيحين، سواء في مسار التخزين على MinIO أو داخل البيانات نفسها.
+بمعنى: مش كفاية إن الملف سليم تقنيًا؛ لازم كمان نتأكد إنه مش بيحتوي بيانات Tenant تاني.
+"""
 
 from typing import Dict, List
 
@@ -71,7 +76,7 @@ def validate_tenant_and_dataset(
                     },
                 )
             )
-
+    # لو الملف مش قابل للقراءة أو فاضي، الدالة بترجع أخطاء الـ path اللي اكتشفتها فقط.
     if not inspection.readable or inspection.row_count == 0:
         return failures
 
@@ -86,7 +91,7 @@ def validate_tenant_and_dataset(
         if inspection.tenant_null_count > 0:
             failures.append(
                 CheckFailure(
-                    check_name="TENANT_NULL_VALUES",
+                    check_name="TENANT_NULL_VALUES", # فيه Tenant IDs فارغة
                     message=(
                         f"Found {inspection.tenant_null_count} row(s) with null/empty tenant_id"
                     ),
@@ -95,7 +100,7 @@ def validate_tenant_and_dataset(
         if inspection.tenant_distinct_count > 1:
             failures.append(
                 CheckFailure(
-                    check_name="CROSS_TENANT_CONTAMINATION",
+                    check_name="CROSS_TENANT_CONTAMINATION", # الملف يحتوي أكثر من Tenantس
                     message=(
                         f"Multiple tenant_id values ({inspection.tenant_distinct_count}) "
                         f"detected inside file '{s3_key}' (min={inspection.min_tenant_id}, "
@@ -112,7 +117,7 @@ def validate_tenant_and_dataset(
         elif inspection.min_tenant_id != expected_tenant:
             failures.append(
                 CheckFailure(
-                    check_name="TENANT_MISMATCH",
+                    check_name="TENANT_MISMATCH", # Tenant واحد لكنه مختلف عن Manifest
                     message=(
                         f"File tenant_id='{inspection.min_tenant_id}' does not match "
                         f"trusted manifest tenant_id='{expected_tenant}'"

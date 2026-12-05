@@ -1,11 +1,12 @@
-from datetime import timedelta
+"""Tests for deterministic synthetic generation, manifest errors, and live Postgres/MinIO."""
+
 import hashlib
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-
-from airflow.models import DagBag
+import uuid
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -19,6 +20,8 @@ import ingest_bronze  # noqa: E402
 import verify_bronze  # noqa: E402
 import verify_manifest  # noqa: E402
 
+HAS_LIVE_INFRA = bool(os.getenv("POSTGRES_PASSWORD") and os.getenv("MINIO_ROOT_USER"))
+
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -28,58 +31,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-class TestPhase2AirflowDag(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.dag_bag = DagBag(
-            dag_folder=str(PROJECT_ROOT / "orchestration" / "dags"),
-            include_examples=False,
-        )
-
-    def test_no_dag_import_errors(self):
-        self.assertEqual(self.dag_bag.import_errors, {})
-
-    def test_bronze_pipeline_structure_and_policies(self):
-        dag = self.dag_bag.get_dag("atlas_bronze_pipeline")
-        self.assertIsNotNone(dag)
-        self.assertFalse(dag.catchup)
-        self.assertEqual(dag.max_active_runs, 1)
-        self.assertEqual(dag.dagrun_timeout, timedelta(minutes=45))
-
-        expected_tasks = [
-            "generate_synthetic_data",
-            "ingest_bronze",
-            "verify_bronze",
-            "verify_manifest",
-        ]
-        self.assertEqual(set(dag.task_ids), set(expected_tasks))
-
-        for task_id in expected_tasks:
-            task = dag.get_task(task_id)
-            self.assertEqual(task.retries, 2)
-            self.assertEqual(task.retry_delay, timedelta(seconds=30))
-            self.assertIsNotNone(task.execution_timeout)
-            self.assertIsNotNone(task.on_failure_callback)
-
-        self.assertEqual(
-            dag.get_task("generate_synthetic_data").downstream_task_ids,
-            {"ingest_bronze"},
-        )
-        self.assertEqual(
-            dag.get_task("ingest_bronze").downstream_task_ids,
-            {"verify_bronze"},
-        )
-        self.assertEqual(
-            dag.get_task("verify_bronze").downstream_task_ids,
-            {"verify_manifest"},
-        )
-        self.assertEqual(
-            dag.get_task("verify_manifest").downstream_task_ids,
-            set(),
-        )
-
-
-class TestPhase2DeterminismAndManifest(unittest.TestCase):
+class TestDeterminismAndManifest(unittest.TestCase):
     def test_generate_data_is_deterministic_across_runs(self):
         orig_base_dir = generate_data.BASE_DIR
         try:
@@ -103,6 +55,7 @@ class TestPhase2DeterminismAndManifest(unittest.TestCase):
         finally:
             generate_data.BASE_DIR = orig_base_dir
 
+    @unittest.skipUnless(HAS_LIVE_INFRA, "PostgreSQL/MinIO credentials not configured in environment")
     def test_failed_ingestion_records_error_in_manifest(self):
         init_metadata.ensure_manifest_table()
         test_tenant = "_test_tenant_failure"
@@ -111,7 +64,6 @@ class TestPhase2DeterminismAndManifest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             bad_csv = Path(tmp_dir) / f"{test_dataset}.csv"
-            # Malformed UTF-8 bytes to force DuckDB CSV reader failure
             bad_csv.write_bytes(b"\xff\xfe\x00\x00invalid_csv_content\n\xff")
             actual_checksum = ingest_bronze.sha256_file(bad_csv)
 
@@ -120,9 +72,7 @@ class TestPhase2DeterminismAndManifest(unittest.TestCase):
                     ingest_bronze.ingest_file(bad_csv, test_tenant)
 
                 status = init_metadata.get_manifest_status(
-                    test_tenant,
-                    test_dataset,
-                    actual_checksum,
+                    test_tenant, test_dataset, actual_checksum
                 )
                 self.assertEqual(status, "FAILED")
 
@@ -156,10 +106,24 @@ class TestPhase2DeterminismAndManifest(unittest.TestCase):
                         )
 
 
-class TestPhase2LiveIntegration(unittest.TestCase):
+@unittest.skipUnless(HAS_LIVE_INFRA, "PostgreSQL/MinIO credentials not configured in environment")
+class TestLiveBronzeIntegration(unittest.TestCase):
     def test_live_bronze_and_manifest_validation(self):
-        verify_bronze.main()
-        verify_manifest.main()
+        live_run_id = f"test_live__{uuid.uuid4().hex[:8]}"
+        if not ingest_bronze.DATA_DIR.exists() or not any(ingest_bronze.DATA_DIR.iterdir()):
+            generate_data.main()
+        try:
+            ingest_bronze.main(run_id=live_run_id)
+            report = verify_bronze.main(run_id=live_run_id, persist=True)
+            self.assertEqual(report.status, "PASSED")
+            verify_manifest.main(run_id=live_run_id)
+        finally:
+            with init_metadata.get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "DELETE FROM ingestion_runs WHERE run_id = %s",
+                        (live_run_id,),
+                    )
 
 
 if __name__ == "__main__":

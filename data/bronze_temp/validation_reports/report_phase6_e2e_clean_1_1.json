@@ -1,0 +1,1092 @@
+{
+  "validation_run_id": "4d5ccfe3-58b8-48c3-add3-7b25d2ca8c41",
+  "run_id": "phase6_e2e_clean_1",
+  "status": "PASSED",
+  "expected_files": 15,
+  "actual_files": 15,
+  "validated_files": 15,
+  "missing_files": [],
+  "unexpected_files": [],
+  "duplicate_registrations": [],
+  "total_rows": 1301,
+  "rows_by_tenant": {
+    "tenant_001": 452,
+    "tenant_002": 450,
+    "tenant_003": 399
+  },
+  "rows_by_dataset": {
+    "tenant_001": {
+      "customers": 50,
+      "order_items": 271,
+      "orders": 100,
+      "products": 10,
+      "returns": 21
+    },
+    "tenant_002": {
+      "customers": 51,
+      "order_items": 267,
+      "orders": 101,
+      "products": 10,
+      "returns": 21
+    },
+    "tenant_003": {
+      "customers": 50,
+      "order_items": 222,
+      "orders": 100,
+      "products": 10,
+      "returns": 17
+    }
+  },
+  "failed_checks": [],
+  "failed_checks_count": 0,
+  "schema_validation_results": [
+    {
+      "tenant_id": "tenant_001",
+      "dataset": "customers",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=customers/ingestion_date=2026-12-02/customers-bc844aec202d66dfc227f8c1bd90bc1d779535a8843716ecffe02728492bfe27.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_001",
+      "dataset": "order_items",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=order_items/ingestion_date=2026-12-02/order_items-056f9eb2dbd52e51670e53dc58daec7d8ea78e7994179b58ef2aead69eee07b3.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_001",
+      "dataset": "orders",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=orders/ingestion_date=2026-12-02/orders-9a600c2c9cbb53e6577f1ef303ab6885f0426dff783b967fc210b42014f8e5c4.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_001",
+      "dataset": "products",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=products/ingestion_date=2026-12-02/products-1083c9197fbeeacfc7aadb7f3d1d4225307a1491dc26d0e459b9a4c2427422c3.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_001",
+      "dataset": "returns",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=returns/ingestion_date=2026-12-02/returns-61d530ddbfcacac019aad45bc45e5062b4d85132965ac395b6a3aab259fe8179.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_002",
+      "dataset": "customers",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=customers/ingestion_date=2026-12-02/customers-86df446d83e71d08490c4a9bc203f5244a597ed0a06eb67cd1c4cb51f83054db.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_002",
+      "dataset": "order_items",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=order_items/ingestion_date=2026-12-02/order_items-9ebaff6ca128a1ec80368654769d89123c7be6d023785a2d0a41c3a0c4b678a8.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_002",
+      "dataset": "orders",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=orders/ingestion_date=2026-12-02/orders-b11958256d1a51194bc0f02f6947bd2e10513c38d20f52dc87991047ce08562c.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_002",
+      "dataset": "products",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=products/ingestion_date=2026-12-02/products-1083c9197fbeeacfc7aadb7f3d1d4225307a1491dc26d0e459b9a4c2427422c3.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_002",
+      "dataset": "returns",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=returns/ingestion_date=2026-12-02/returns-07d9e9baf7848af7fdfa82db483bb59bbf957bc0e154a917a88362f790b47651.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_003",
+      "dataset": "customers",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=customers/ingestion_date=2026-12-02/customers-9078bdf8e37a6127a4e584e43d0345603c82a2d6a3bf4232ce59c3bffac7f731.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_003",
+      "dataset": "order_items",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=order_items/ingestion_date=2026-12-02/order_items-58ac738fb944163b16d820ca6562ea596c56d2b125590c867f63b04c5d43b152.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_003",
+      "dataset": "orders",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=orders/ingestion_date=2026-12-02/orders-974bd79a8121155b8169a5948b721a72a7530eebaf63cb89d8fcc3f84aac3f00.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_003",
+      "dataset": "products",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=products/ingestion_date=2026-12-02/products-1083c9197fbeeacfc7aadb7f3d1d4225307a1491dc26d0e459b9a4c2427422c3.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    },
+    {
+      "tenant_id": "tenant_003",
+      "dataset": "returns",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=returns/ingestion_date=2026-12-02/returns-5041e5f315fbba14c5e4c52d0d7630ca326af8b77005087a11831ef9c0f06911.parquet",
+      "status": "UNCHANGED",
+      "schema_version": 1,
+      "added_columns": [],
+      "removed_columns": [],
+      "type_changes": []
+    }
+  ],
+  "file_results": [
+    {
+      "manifest_id": 2,
+      "tenant_id": "tenant_001",
+      "dataset": "customers",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=customers/ingestion_date=2026-12-02/customers-bc844aec202d66dfc227f8c1bd90bc1d779535a8843716ecffe02728492bfe27.parquet",
+      "status": "PASSED",
+      "actual_row_count": 50,
+      "expected_row_count": 50,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "customer_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "first_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "last_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "country",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "created_at",
+            "type": "DATE"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.661130+00:00"
+    },
+    {
+      "manifest_id": 3,
+      "tenant_id": "tenant_001",
+      "dataset": "order_items",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=order_items/ingestion_date=2026-12-02/order_items-056f9eb2dbd52e51670e53dc58daec7d8ea78e7994179b58ef2aead69eee07b3.parquet",
+      "status": "PASSED",
+      "actual_row_count": 271,
+      "expected_row_count": 271,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "order_item_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "product_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "quantity",
+            "type": "BIGINT"
+          },
+          {
+            "name": "unit_price",
+            "type": "BIGINT"
+          },
+          {
+            "name": "subtotal",
+            "type": "BIGINT"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.652779+00:00"
+    },
+    {
+      "manifest_id": 4,
+      "tenant_id": "tenant_001",
+      "dataset": "orders",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=orders/ingestion_date=2026-12-02/orders-9a600c2c9cbb53e6577f1ef303ab6885f0426dff783b967fc210b42014f8e5c4.parquet",
+      "status": "PASSED",
+      "actual_row_count": 100,
+      "expected_row_count": 100,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "order_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "customer_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_date",
+            "type": "DATE"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "total_amount",
+            "type": "BIGINT"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.635165+00:00"
+    },
+    {
+      "manifest_id": 5,
+      "tenant_id": "tenant_001",
+      "dataset": "products",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=products/ingestion_date=2026-12-02/products-1083c9197fbeeacfc7aadb7f3d1d4225307a1491dc26d0e459b9a4c2427422c3.parquet",
+      "status": "PASSED",
+      "actual_row_count": 10,
+      "expected_row_count": 10,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "product_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "product_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "category",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "unit_price",
+            "type": "BIGINT"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.639810+00:00"
+    },
+    {
+      "manifest_id": 6,
+      "tenant_id": "tenant_001",
+      "dataset": "returns",
+      "s3_key": "bronze/tenant_id=tenant_001/dataset=returns/ingestion_date=2026-12-02/returns-61d530ddbfcacac019aad45bc45e5062b4d85132965ac395b6a3aab259fe8179.parquet",
+      "status": "PASSED",
+      "actual_row_count": 21,
+      "expected_row_count": 21,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "return_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_item_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "return_date",
+            "type": "DATE"
+          },
+          {
+            "name": "refund_amount",
+            "type": "BIGINT"
+          },
+          {
+            "name": "reason",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.767983+00:00"
+    },
+    {
+      "manifest_id": 7,
+      "tenant_id": "tenant_002",
+      "dataset": "customers",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=customers/ingestion_date=2026-12-02/customers-86df446d83e71d08490c4a9bc203f5244a597ed0a06eb67cd1c4cb51f83054db.parquet",
+      "status": "PASSED",
+      "actual_row_count": 51,
+      "expected_row_count": 51,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "customer_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "first_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "last_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "country",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "created_at",
+            "type": "DATE"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.784568+00:00"
+    },
+    {
+      "manifest_id": 8,
+      "tenant_id": "tenant_002",
+      "dataset": "order_items",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=order_items/ingestion_date=2026-12-02/order_items-9ebaff6ca128a1ec80368654769d89123c7be6d023785a2d0a41c3a0c4b678a8.parquet",
+      "status": "PASSED",
+      "actual_row_count": 267,
+      "expected_row_count": 267,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "order_item_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "product_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "quantity",
+            "type": "BIGINT"
+          },
+          {
+            "name": "unit_price",
+            "type": "BIGINT"
+          },
+          {
+            "name": "subtotal",
+            "type": "BIGINT"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.766095+00:00"
+    },
+    {
+      "manifest_id": 9,
+      "tenant_id": "tenant_002",
+      "dataset": "orders",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=orders/ingestion_date=2026-12-02/orders-b11958256d1a51194bc0f02f6947bd2e10513c38d20f52dc87991047ce08562c.parquet",
+      "status": "PASSED",
+      "actual_row_count": 101,
+      "expected_row_count": 101,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "order_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "customer_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_date",
+            "type": "DATE"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "total_amount",
+            "type": "BIGINT"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.790202+00:00"
+    },
+    {
+      "manifest_id": 10,
+      "tenant_id": "tenant_002",
+      "dataset": "products",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=products/ingestion_date=2026-12-02/products-1083c9197fbeeacfc7aadb7f3d1d4225307a1491dc26d0e459b9a4c2427422c3.parquet",
+      "status": "PASSED",
+      "actual_row_count": 10,
+      "expected_row_count": 10,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "product_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "product_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "category",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "unit_price",
+            "type": "BIGINT"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.832855+00:00"
+    },
+    {
+      "manifest_id": 11,
+      "tenant_id": "tenant_002",
+      "dataset": "returns",
+      "s3_key": "bronze/tenant_id=tenant_002/dataset=returns/ingestion_date=2026-12-02/returns-07d9e9baf7848af7fdfa82db483bb59bbf957bc0e154a917a88362f790b47651.parquet",
+      "status": "PASSED",
+      "actual_row_count": 21,
+      "expected_row_count": 21,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "return_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_item_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "return_date",
+            "type": "DATE"
+          },
+          {
+            "name": "refund_amount",
+            "type": "BIGINT"
+          },
+          {
+            "name": "reason",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.839384+00:00"
+    },
+    {
+      "manifest_id": 12,
+      "tenant_id": "tenant_003",
+      "dataset": "customers",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=customers/ingestion_date=2026-12-02/customers-9078bdf8e37a6127a4e584e43d0345603c82a2d6a3bf4232ce59c3bffac7f731.parquet",
+      "status": "PASSED",
+      "actual_row_count": 50,
+      "expected_row_count": 50,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "customer_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "first_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "last_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "country",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "created_at",
+            "type": "DATE"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.864131+00:00"
+    },
+    {
+      "manifest_id": 13,
+      "tenant_id": "tenant_003",
+      "dataset": "order_items",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=order_items/ingestion_date=2026-12-02/order_items-58ac738fb944163b16d820ca6562ea596c56d2b125590c867f63b04c5d43b152.parquet",
+      "status": "PASSED",
+      "actual_row_count": 222,
+      "expected_row_count": 222,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "order_item_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "product_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "quantity",
+            "type": "BIGINT"
+          },
+          {
+            "name": "unit_price",
+            "type": "BIGINT"
+          },
+          {
+            "name": "subtotal",
+            "type": "BIGINT"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.869218+00:00"
+    },
+    {
+      "manifest_id": 14,
+      "tenant_id": "tenant_003",
+      "dataset": "orders",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=orders/ingestion_date=2026-12-02/orders-974bd79a8121155b8169a5948b721a72a7530eebaf63cb89d8fcc3f84aac3f00.parquet",
+      "status": "PASSED",
+      "actual_row_count": 100,
+      "expected_row_count": 100,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "order_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "customer_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_date",
+            "type": "DATE"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "total_amount",
+            "type": "BIGINT"
+          },
+          {
+            "name": "currency",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "sales_channel",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_updated_at",
+            "type": "DATE"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.897342+00:00"
+    },
+    {
+      "manifest_id": 15,
+      "tenant_id": "tenant_003",
+      "dataset": "products",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=products/ingestion_date=2026-12-02/products-1083c9197fbeeacfc7aadb7f3d1d4225307a1491dc26d0e459b9a4c2427422c3.parquet",
+      "status": "PASSED",
+      "actual_row_count": 10,
+      "expected_row_count": 10,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "product_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "product_name",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "category",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "unit_price",
+            "type": "BIGINT"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.901502+00:00"
+    },
+    {
+      "manifest_id": 16,
+      "tenant_id": "tenant_003",
+      "dataset": "returns",
+      "s3_key": "bronze/tenant_id=tenant_003/dataset=returns/ingestion_date=2026-12-02/returns-5041e5f315fbba14c5e4c52d0d7630ca326af8b77005087a11831ef9c0f06911.parquet",
+      "status": "PASSED",
+      "actual_row_count": 17,
+      "expected_row_count": 17,
+      "schema_status": "UNCHANGED",
+      "schema_result": {
+        "status": "UNCHANGED",
+        "added_columns": [],
+        "removed_columns": [],
+        "type_changes": [],
+        "missing_required_columns": [],
+        "actual_columns": [
+          {
+            "name": "return_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "order_item_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "return_date",
+            "type": "DATE"
+          },
+          {
+            "name": "refund_amount",
+            "type": "BIGINT"
+          },
+          {
+            "name": "reason",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "tenant_id",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "dataset",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "source_file",
+            "type": "VARCHAR"
+          },
+          {
+            "name": "ingested_at",
+            "type": "TIMESTAMP WITH TIME ZONE"
+          }
+        ],
+        "schema_version": 1
+      },
+      "failed_checks": [],
+      "validated_at": "2026-12-02T17:06:43.915006+00:00"
+    }
+  ],
+  "started_at": "2026-12-02T17:06:41.457401+00:00",
+  "finished_at": "2026-12-02T17:06:43.917180+00:00"
+}

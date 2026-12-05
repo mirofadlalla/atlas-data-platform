@@ -118,17 +118,45 @@ Implemented a reusable validation package under `quality/bronze/` with entrypoin
 - **Schema evolution**: Compares actual DuckDB schemas against `dataset_schemas` per `(tenant_id, dataset)`, allowing additive evolution while rejecting removed required columns or incompatible type changes.
 - **Bounded parallelism & cleanup**: Downloads each object once to a collision-safe temp directory using `ThreadPoolExecutor` and deletes temp files immediately after inspection.
 
-### 6. Apache Spark
+### 6. Silver Data Layer (PySpark)
 
-- PySpark 4.1.0 installed.
-- Java 21 configured.
-- Local Spark execution successfully tested.
+Implemented the metadata-driven Silver transformation and quarantine layer under `transform/silver/` (`scripts/run_silver.py`):
 
-### 7. Airflow
+- **Bronze Gate Prerequisite**: Verifies `validation_runs.status == 'PASSED'` for the target `ingestion_run_id` before processing.
+- **Physical vs. Canonical Schema**: Inspects physical Bronze Spark schemas, reconciles against `dataset_schemas` (`SilverSchemaRegistry` with Spark/DuckDB type normalization), casts to canonical Silver types (`DECIMAL(18,2)`, `DATE`, `BIGINT`, `STRING`), fills allowed missing optional columns with `NULL`, rejects missing required columns or incompatible type changes, and preserves additive/unknown columns (such as `tenant_003` `orders` columns `currency`, `sales_channel`, `source_updated_at`).
+- **Dataset Transformations**: PySpark DataFrame pipelines for `customers`, `products`, `orders`, `order_items`, and `returns` (plus generic pass-through for new datasets) enforcing whitespace trimming, blank-to-`NULL` normalization, numeric/email/status validation, intra-tenant FK checks, and deterministic deduplication.
+- **Quarantine & Row Accounting**: Invalid rows are isolated to `quarantine/` with `tenant_id`, `dataset`, `source_s3_key`, `ingestion_run_id`, `rejection_reason`, `validation_rule_id`, `processing_timestamp`, and `transformation_version`, preserving `input_rows = accepted_rows + rejected_rows` and `cleaned_rows = accepted_rows - deduplicated_rows`.
+- **Safe Publishing & Idempotency**: Tracks runs and outputs in `silver_processing_runs` and `silver_dataset_outputs`, stages and verifies Parquet outputs before publishing to S3 with `_manifest.json`, and skips unchanged `(input_checksums, schema_version, transformation_version)` inputs unless `--force` is specified.
+- **Runtime S3 Mode**: Uses `S3Storage` staging by default (`ATLAS_SPARK_S3_MODE=staged`) because PySpark 4.1.0 does not bundle `hadoop-aws` JARs, with optional `s3a` mode when Hadoop AWS JARs are configured.
+
+Silver storage layout:
+
+```text
+silver/
+  tenant_id=tenant_001/
+    dataset=orders/
+      part-<token>-00000.parquet
+      _manifest.json
+
+quarantine/
+  tenant_id=tenant_002/
+    dataset=order_items/
+      part-<token>-00000.parquet
+      _manifest.json
+```
+
+### 7. Apache Spark
+
+- PySpark 4.1.0 installed with Java 21 on host; `infra/airflow/Dockerfile` updated with `openjdk-17-jre-headless` and `pyspark==4.1.0` for container execution.
+- Local Spark execution configured with loopback driver settings (`SPARK_LOCAL_IP=127.0.0.1`).
+
+### 8. Airflow
 
 - Airflow 2.10.5 infrastructure deployed with PostgreSQL metadata backend and `LocalExecutor`.
 - `atlas_foundation_test` and `atlas_generate_synthetic_data` DAGs available for standalone checks.
-- End-to-end Bronze orchestration DAG `atlas_bronze_pipeline` implemented and verified (`generate_synthetic_data >> ingest_bronze >> verify_bronze >> verify_manifest`), with retries (`2` retries, `30s` delay), task/DAG timeouts, failure callbacks, and idempotent reruns.
+- End-to-end orchestration DAG `atlas_bronze_pipeline` runs:
+  `generate_data >> ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate >> silver_transform >> silver_validation`
+  propagating `{{ run_id }}`, persisting Bronze validation reports idempotently, blocking Silver via fail-closed `silver_gate`, executing Silver transformations, and verifying Silver/Quarantine outputs.
 
 ## Project Structure
 
@@ -140,6 +168,20 @@ atlas-data-platform/
 │   └── schemas/
 ├── lake/
 ├── transform/
+│   └── silver/
+│       ├── config.py
+│       ├── pipeline.py
+│       ├── quality.py
+│       ├── reader.py
+│       ├── schema_registry.py
+│       ├── schema_resolver.py
+│       ├── writer.py
+│       └── transformations/
+│           ├── customers.py
+│           ├── order_items.py
+│           ├── orders.py
+│           ├── products.py
+│           └── returns.py
 ├── warehouse/
 ├── orchestration/
 │   ├── dags/
@@ -164,6 +206,21 @@ atlas-data-platform/
 │   ├── generated/
 │   └── bronze_temp/
 ├── tests/
+│   ├── fakes.py
+│   ├── silver_fakes.py
+│   ├── test_airflow_dag.py
+│   ├── test_bronze_integrity_and_discovery.py
+│   ├── test_bronze_tenant_and_schema.py
+│   ├── test_ingestion_and_live_integration.py
+│   ├── test_silver_customers.py
+│   ├── test_silver_idempotency.py
+│   ├── test_silver_order_items.py
+│   ├── test_silver_orders.py
+│   ├── test_silver_pipeline.py
+│   ├── test_silver_products.py
+│   ├── test_silver_returns.py
+│   ├── test_silver_schema_evolution.py
+│   └── test_silver_tenant_isolation.py
 ├── docs/
 │   ├── architecture/
 │   │   └── overview.md
@@ -247,10 +304,24 @@ python3 scripts/verify_bronze.py --persist
 python3 scripts/verify_manifest.py
 ```
 
-### Run Automated Tests (inside Airflow container)
+### Run Silver Transformations & Validation
+
+```bash
+SPARK_LOCAL_IP=127.0.0.1 python3 scripts/run_silver.py --mode all
+```
+
+### Run Automated Tests
+
+Inside the Airflow container (after rebuilding with `docker compose up -d --build`):
 
 ```bash
 docker exec atlas-airflow-scheduler python -m unittest discover -s /opt/airflow/tests -v
+```
+
+From the host (offline unit & synthetic PySpark tests; set `POSTGRES_PASSWORD`/`MINIO_ROOT_USER`/`S3_ENDPOINT_URL=http://localhost:9000` to include live DB/S3 tests):
+
+```bash
+SPARK_LOCAL_IP=127.0.0.1 python3 -m unittest discover -s tests -v
 ```
 
 ### Access Services
@@ -277,9 +348,10 @@ docker exec atlas-airflow-scheduler python -m unittest discover -s /opt/airflow/
 - [x] Initial Airflow deployment and test DAG.
 - [x] Local PySpark execution test.
 - [x] Airflow orchestration for Bronze ingestion.
-- [ ] Airflow DAG integration for run-scoped validation persistence & Silver gate.
-- [ ] Silver layer data cleaning and standardization.
-- [ ] PySpark transformation pipelines.
+- [x] Airflow DAG integration for run-scoped validation persistence & fail-closed Silver gate.
+- [x] Modular synthetic test suite covering multi-tenant, multi-file, schema evolution, and failure scenarios.
+- [x] Silver layer data cleaning, standardization, quarantine, and PySpark transformation pipelines (`transform/silver/`).
+- [ ] Live container rebuild & end-to-end Airflow verification for Silver tasks.
 - [ ] dbt models and data quality tests.
 - [ ] Gold layer dimensional models.
 - [ ] ClickHouse analytical serving.

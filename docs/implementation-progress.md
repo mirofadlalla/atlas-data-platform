@@ -48,20 +48,21 @@ Verification status:
 - Live Airflow DAG Run 2 (`phase2_e2e_run2_1796174314`): **success** (idempotent rerun; `ingest_bronze` logged `SKIPPED` for all 15 files).
 - Live Airflow Failure & Retry Run (`phase2_e2e_fail_1796174381` with temporary S3 anomaly): `verify_bronze` retried 2 times (3 total attempts), logged `on_failure_callback`, transitioned to `failed`, propagated `upstream_failed` to `verify_manifest`, and marked DAG run `failed` (test object cleaned up afterward).
 
-### Bronze Validation Engine Refactor (Implementation Complete; Airflow Integration & Full Suite Pending)
+### Bronze Validation Engine, Airflow Integration & Synthetic Test Suite (Phases 3–5 Complete; Container E2E Verification Pending)
 
-Completed in this refactor:
+Completed:
 
 1. Extended PostgreSQL metadata schema in `scripts/init_metadata.py` (`ingestion_runs`, `ingestion_run_files`, `dataset_schemas`, `validation_runs`, `validation_results`, plus `file_size_bytes` and `parquet_checksum` on `ingestion_manifest`) while preserving `UNIQUE (tenant_id, dataset, checksum)` compatibility.
 2. Implemented modular metadata-driven validation engine under `quality/bronze/` (`config.py`, `manifest_repository.py`, `s3_storage.py`, `parquet_validator.py`, `tenant_validator.py`, `schema_validator.py`, `validation_report.py`, `validation_engine.py`) exposing `validate_ingestion(run_id)`.
-3. Updated `scripts/ingest_bronze.py` to track `run_id`, `SKIPPED` run-file links, `file_size_bytes`, and `parquet_checksum`.
-4. Refactored `scripts/verify_bronze.py` and `scripts/verify_manifest.py` to use `validate_ingestion(run_id)` and run-scoped manifest/S3 reconciliation without hardcoded tenants, datasets, file counts, or row counts.
+3. Updated `scripts/ingest_bronze.py`, `scripts/verify_bronze.py`, and `scripts/verify_manifest.py` for `run_id` tracking, `SKIPPED` run-file association, Parquet size/checksum recording, and `--output-json` / `--no-fail-on-error` CLI support.
+4. Mounted `./quality:/opt/airflow/quality` (and `PYTHONPATH=/opt/airflow`) in `docker-compose.yml` and refactored `orchestration/dags/atlas_bronze_pipeline.py` to `generate_data >> ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate` with idempotent persistence and fail-closed Silver gating.
+5. Split and expanded the test suite under `tests/` (`fakes.py`, `test_bronze_integrity_and_discovery.py`, `test_bronze_tenant_and_schema.py`, `test_airflow_dag.py`, `test_ingestion_and_live_integration.py`) covering all 15 synthetic validation scenarios, Airflow gate logic, and live PostgreSQL/MinIO integration.
 
-Verification status for this refactor:
+Verification status:
 
-- `python3 -m py_compile` passed across all 14 created/modified Python files.
-- Host DuckDB/validator smoke check passed against local Parquet fixtures (`data/bronze_temp/tenant_001/orders` and `tenant_003/orders`).
-- Pending: Airflow DAG & `docker-compose.yml` `./quality` mount integration (Phase 4), synthetic multi-tenant/failure test suite (Phase 5), and live Docker end-to-end verification (Phase 6).
+- `python3 -m py_compile` passed across all Python files.
+- Host test run against live PostgreSQL (`:5432`) and MinIO (`:9000`): **19 passed, 2 skipped** (`TestAirflowBronzeDag` skipped on host because `apache-airflow` is only installed inside Docker).
+- Pending (Phase 6): Running `docker exec atlas-airflow-scheduler python -m unittest discover -s /opt/airflow/tests -v` (all 21 tests including real `DagBag` checks) and triggering live `atlas_bronze_pipeline` clean, rerun, and failure runs inside Airflow.
 
 ---
 
@@ -75,6 +76,5 @@ Verification status for this refactor:
 
 ## Known Limitations
 
-- `atlas_bronze_pipeline` currently runs on manual trigger (`schedule=None`) and still invokes the 4-task Phase 2 DAG (`generate_synthetic_data >> ingest_bronze >> verify_bronze >> verify_manifest`); updating the DAG to `bronze_validation >> persist_validation_report >> silver_gate` and mounting `./quality` in `docker-compose.yml` are pending Phase 4.
-- Synthetic multi-tenant and failure-scenario tests for `quality/bronze/` are pending Phase 5, and `tests/test_phase2_bronze_pipeline.py` requires running inside `atlas-airflow-scheduler` (since `apache-airflow` is not installed on the host).
-- Local host execution assumes tools run inside Docker containers (`atlas-airflow-scheduler`) unless Python dependencies are installed on the host.
+- `atlas_bronze_pipeline` runs on manual trigger (`schedule=None`); live end-to-end Airflow DAG runs for the updated 5-task chain and container `DagBag` assertions inside `atlas-airflow-scheduler` are pending Phase 6 execution.
+- Local host test execution skips `TestAirflowBronzeDag` because `apache-airflow` is installed inside `atlas-airflow-scheduler` rather than on the host Python environment.
