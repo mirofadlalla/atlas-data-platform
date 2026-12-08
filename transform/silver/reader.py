@@ -1,7 +1,7 @@
 """Bronze Parquet reader and strict tenant-isolation verification for Silver."""
 
 from pathlib import Path
-from typing import List, Sequence
+from typing import List, Optional, Sequence
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F

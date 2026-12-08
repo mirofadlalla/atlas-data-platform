@@ -1,0 +1,86 @@
+# E-commerce domain pack: the five hardcoded Silver transformations as data.
+# Rule ids, reasons, order and thresholds match the original Python exactly,
+# so counts on the synthetic tenants stay identical. Every part can be overridden.
+pack: ecommerce
+version: 1
+
+datasets:
+  customers:
+    key: [customer_id]
+    lowercase: [email]
+    tie_breakers: [created_at]
+    rules:
+      - {id: CUST_NULL_ID, type: required, column: customer_id,
+         reason: "customer_id is required and cannot be null or blank"}
+      - {id: CUST_INVALID_EMAIL, type: pattern, column: email,
+         regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$', reason: "email format is invalid"}
+
+  products:
+    key: [product_id]
+    rules:
+      - {id: PROD_NULL_ID, type: required, column: product_id,
+         reason: "product_id is required and cannot be null or blank"}
+      - {id: PROD_NULL_NAME, type: required, column: product_name,
+         reason: "product_name is required and cannot be null or blank"}
+      - {id: PROD_INVALID_PRICE, type: min_value, column: unit_price, min: 0, exclusive: true,
+         reason: "unit_price must be non-null and greater than 0"}
+
+  orders:
+    key: [order_id]
+    lowercase: [status, sales_channel]
+    uppercase: [currency]
+    tie_breakers: [source_updated_at, order_date]
+    rules:
+      - {id: ORD_NULL_ID, type: required, column: order_id,
+         reason: "order_id is required and cannot be null or blank"}
+      - {id: ORD_NULL_CUSTOMER_ID, type: required, column: customer_id,
+         reason: "customer_id is required and cannot be null or blank"}
+      - {id: ORD_NULL_DATE, type: required, column: order_date,
+         reason: "order_date is required and cannot be null"}
+      - {id: ORD_INVALID_STATUS, type: allowed_values, column: status,
+         values: [pending, processing, shipped, delivered, cancelled],
+         reason: "status must be one of ('pending', 'processing', 'shipped', 'delivered', 'cancelled')"}
+      - {id: ORD_INVALID_TOTAL, type: min_value, column: total_amount, min: 0,
+         reason: "total_amount must be non-null and >= 0"}
+      - {id: ORD_INVALID_CUSTOMER_REF, type: foreign_key, column: customer_id,
+         parent: customers, parent_column: customer_id,
+         reason: "customer_id does not exist in tenant Silver customers"}
+
+  order_items:
+    key: [order_item_id]
+    rules:
+      - {id: ITEM_NULL_ID, type: required, column: order_item_id,
+         reason: "order_item_id is required and cannot be null or blank"}
+      - {id: ITEM_NULL_ORDER_ID, type: required, column: order_id,
+         reason: "order_id is required and cannot be null or blank"}
+      - {id: ITEM_NULL_PRODUCT_ID, type: required, column: product_id,
+         reason: "product_id is required and cannot be null or blank"}
+      - {id: ITEM_INVALID_QUANTITY, type: min_value, column: quantity, min: 0, exclusive: true,
+         reason: "quantity must be non-null and greater than 0"}
+      - {id: ITEM_INVALID_UNIT_PRICE, type: min_value, column: unit_price, min: 0,
+         reason: "unit_price must be non-null and >= 0"}
+      - {id: ITEM_INVALID_SUBTOTAL, type: min_value, column: subtotal, min: 0,
+         reason: "subtotal must be non-null and >= 0"}
+      - {id: ITEM_INVALID_ORDER_REF, type: foreign_key, column: order_id,
+         parent: orders, parent_column: order_id,
+         reason: "order_id does not exist in tenant Silver orders"}
+      - {id: ITEM_INVALID_PRODUCT_REF, type: foreign_key, column: product_id,
+         parent: products, parent_column: product_id,
+         reason: "product_id does not exist in tenant Silver products"}
+
+  returns:
+    key: [return_id]
+    lowercase: [reason]
+    tie_breakers: [return_date]
+    rules:
+      - {id: RET_NULL_ID, type: required, column: return_id,
+         reason: "return_id is required and cannot be null or blank"}
+      - {id: RET_NULL_ORDER_ITEM_ID, type: required, column: order_item_id,
+         reason: "order_item_id is required and cannot be null or blank"}
+      - {id: RET_NULL_DATE, type: required, column: return_date,
+         reason: "return_date is required and cannot be null"}
+      - {id: RET_INVALID_REFUND, type: min_value, column: refund_amount, min: 0,
+         reason: "refund_amount must be non-null and >= 0"}
+      - {id: RET_INVALID_ORDER_ITEM_REF, type: foreign_key, column: order_item_id,
+         parent: order_items, parent_column: order_item_id,
+         reason: "order_item_id does not exist in tenant Silver order_items"}

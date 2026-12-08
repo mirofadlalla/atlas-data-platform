@@ -50,9 +50,25 @@ def apply_dataset_transformation(
     schema_version: int,
     reference_dfs: Optional[Dict[str, DataFrame]] = None,
     processing_timestamp: Optional[str] = None,
+    spec=None,
+    contract: Optional[Dict[str, Any]] = None,
 ) -> QualityEvaluationResult:
-    """Dispatch to the dataset-specific transformation or generic standardization."""
+    """Run the declarative engine when a spec exists, else the legacy per-dataset code or generic standardization."""
     refs = reference_dfs or {}
+    if spec is not None:
+        from transform.silver.engine.compiler import transform_with_spec
+
+        return transform_with_spec(
+            df=df,
+            dataset=dataset,
+            spec=spec,
+            ingestion_run_id=ingestion_run_id,
+            transformation_version=transformation_version,
+            schema_version=schema_version,
+            refs=refs,
+            contract=contract,
+            processing_timestamp=processing_timestamp,
+        )
     if dataset == "customers":
         return transform_customers(
             df=df,

@@ -187,6 +187,16 @@ with DAG(
         execution_timeout=timedelta(minutes=5),
     )
 
+    build_contracts = BashOperator(
+        task_id="build_contracts",
+        bash_command=(
+            "python /opt/airflow/scripts/classify_bronze.py --all-tenants && "
+            "python /opt/airflow/scripts/resolve_contracts.py --all-tenants"
+        ),
+        cwd="/opt/airflow",
+        execution_timeout=timedelta(minutes=10),
+    )
+
     silver_transform = BashOperator(
         task_id="silver_transform",
         bash_command=(
@@ -195,6 +205,8 @@ with DAG(
             '--attempt-number "{{ ti.try_number }}" '
             '--mode transform'
         ),
+        env={"ATLAS_USE_CONTRACTS": "1"},
+        append_env=True,
         cwd="/opt/airflow",
         execution_timeout=timedelta(minutes=20),
     )
@@ -210,12 +222,37 @@ with DAG(
         execution_timeout=timedelta(minutes=10),
     )
 
+    load_clickhouse = BashOperator(
+        task_id="load_clickhouse",
+        bash_command="python /opt/airflow/scripts/load_clickhouse.py --all-tenants",
+        cwd="/opt/airflow",
+        execution_timeout=timedelta(minutes=10),
+    )
+
+    refresh_catalog = BashOperator(
+        task_id="refresh_catalog",
+        bash_command="python /opt/airflow/scripts/build_catalog.py --all-tenants",
+        cwd="/opt/airflow",
+        execution_timeout=timedelta(minutes=5),
+    )
+
+    evaluate_serving = BashOperator(
+        task_id="evaluate_serving",
+        bash_command="python /opt/airflow/scripts/evaluate_serving.py --all-tenants",
+        cwd="/opt/airflow",
+        execution_timeout=timedelta(minutes=10),
+    )
+
     (
         generate_data
         >> ingest_bronze
         >> bronze_validation
         >> persist_validation_report
         >> silver_gate
+        >> build_contracts
         >> silver_transform
         >> silver_validation
+        >> load_clickhouse
+        >> refresh_catalog
+        >> evaluate_serving
     )

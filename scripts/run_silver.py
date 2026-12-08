@@ -45,7 +45,16 @@ def main(
         else int(os.getenv("AIRFLOW_CTX_TRY_NUMBER", "1"))
     )
 
-    pipeline = SilverPipeline(config=config, manifest_repo=repo)
+    contract_provider = None
+    if os.getenv("ATLAS_USE_CONTRACTS", "0") == "1":
+        # Approved dataset contracts add typing and learned rules, and define rules for datasets with no pack.
+        from init_metadata import get_approved_contract
+
+        def contract_provider(tenant, dataset):
+            row = get_approved_contract(tenant, dataset)
+            return row["contract"] if row else None
+
+    pipeline = SilverPipeline(config=config, manifest_repo=repo, contract_provider=contract_provider)
     result_payload = {}
 
     if mode in {"transform", "all"}:

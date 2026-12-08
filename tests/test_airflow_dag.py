@@ -122,8 +122,12 @@ class TestAirflowBronzeDag(unittest.TestCase):
             "bronze_validation",
             "persist_validation_report",
             "silver_gate",
+            "build_contracts",
             "silver_transform",
             "silver_validation",
+            "load_clickhouse",
+            "refresh_catalog",
+            "evaluate_serving",
         ]
         self.assertEqual(set(dag.task_ids), set(expected_tasks))
 
@@ -152,9 +156,13 @@ class TestAirflowBronzeDag(unittest.TestCase):
         self.assertEqual(dag.get_task("ingest_bronze").downstream_task_ids, {"bronze_validation"})
         self.assertEqual(dag.get_task("bronze_validation").downstream_task_ids, {"persist_validation_report"})
         self.assertEqual(dag.get_task("persist_validation_report").downstream_task_ids, {"silver_gate"})
-        self.assertEqual(dag.get_task("silver_gate").downstream_task_ids, {"silver_transform"})
+        self.assertEqual(dag.get_task("silver_gate").downstream_task_ids, {"build_contracts"})
+        self.assertEqual(dag.get_task("build_contracts").downstream_task_ids, {"silver_transform"})
         self.assertEqual(dag.get_task("silver_transform").downstream_task_ids, {"silver_validation"})
-        self.assertEqual(dag.get_task("silver_validation").downstream_task_ids, set())
+        self.assertEqual(dag.get_task("silver_validation").downstream_task_ids, {"load_clickhouse"})
+        self.assertEqual(dag.get_task("load_clickhouse").downstream_task_ids, {"refresh_catalog"})
+        self.assertEqual(dag.get_task("refresh_catalog").downstream_task_ids, {"evaluate_serving"})
+        self.assertEqual(dag.get_task("evaluate_serving").downstream_task_ids, set())
 
 
 class _FakeRepo:

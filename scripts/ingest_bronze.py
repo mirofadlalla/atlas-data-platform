@@ -3,16 +3,35 @@ from datetime import datetime, timezone
 import hashlib
 import os
 from pathlib import Path
+import shutil
+import sys
 from typing import Optional
 import uuid
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
-import duckdb
+import json
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = PROJECT_ROOT / "data" / "generated"
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from ingestion.ingestors.landing import (  # noqa: E402
+    FileRejected,
+    GateLimits,
+    LandedUnit,
+    clean_dataset_name,
+    convert_to_parquet,
+    discover,
+    gate_check,
+)
+from ingestion.profiling.profiler import PROFILE_VERSION, profile_parquet, profile_to_json  # noqa: E402
+
+# Landing zone: <LANDING_DIR>/tenant_id=<id>/<files>  (plain <id>/ folders also work).
+# Defaults to the synthetic generator's output until the orchestration change removes it.
+DATA_DIR = Path(os.getenv("ATLAS_LANDING_DIR", PROJECT_ROOT / "data" / "generated"))
+REJECTED_DIR = Path(os.getenv("ATLAS_REJECTED_DIR", DATA_DIR / "rejected"))
 TEMP_DIR = PROJECT_ROOT / "data" / "bronze_temp"
 
 BUCKET = os.getenv("ATLAS_LAKE_BUCKET", "atlas-data-lake")
@@ -24,6 +43,7 @@ from init_metadata import (
         finish_ingestion_run,
         get_manifest_record,
         record_manifest,
+        record_profile,
         record_run_file,
         start_ingestion_run,
     )
@@ -78,19 +98,25 @@ def ingest_file(
     tenant_id: str,
     run_id: Optional[str] = None,
     s3_client=None,
+    dataset: Optional[str] = None,
+    sheet: Optional[str] = None,
+    limits: Optional[GateLimits] = None,
 ) -> str:
-    """Ingest a single CSV into Bronze Parquet, returning SUCCESS or SKIPPED.
+    """Ingest one landed file (or one workbook sheet) into Bronze Parquet, returning SUCCESS or SKIPPED.
 
-                    Read CSV & Calculate SHA-256
-                    Check Manifest for Existing Successful File
-                    Prepare Bronze Output Path & S3 Key
-                    Convert CSV to Parquet using DuckDB
-                    Calculate Row Count, Size & Checksum
-                    Upload Parquet to MinIO
-                    Record Manifest in PostgreSQL
-                    Record File Outcome in Current Run
+        Hash the file and check the manifest for a prior success
+        Gate the file (type, size, emptiness, archive and column limits)
+        Sniff encoding / delimiter, land every text column as text (no type guessing)
+        Clean column names, add lineage columns, write ZSTD Parquet
+        Upload Parquet to object storage
+        Record manifest and the file outcome for this run
+
+    Raises FileRejected when the gate or the parser refuses the file; the manifest
+    row is FAILED with the reason.
     """
-    dataset = csv_path.stem # we assume the dataset name is the stem of the CSV file (without extension)
+    csv_path = Path(csv_path)
+    dataset = dataset or clean_dataset_name(csv_path.stem)
+    unit = LandedUnit(tenant_id=tenant_id, path=csv_path, dataset=dataset, sheet=sheet)
     file_hash = sha256_file(csv_path)
 
     existing = get_manifest_record(tenant_id, dataset, file_hash)
@@ -118,7 +144,7 @@ def ingest_file(
     output_dir.mkdir(parents=True, exist_ok=True)
     parquet_path = output_dir / f"{dataset}-{file_hash}.parquet"
 
-    # بنستخدم Hive-style partitioning في تنظيم الـ Object Keys.
+    # Hive-style partitioning for the object keys.
     object_key = (
         f"bronze/tenant_id={tenant_id}/"
         f"dataset={dataset}/"
@@ -127,39 +153,13 @@ def ingest_file(
     )
 
     try:
-        source_sql = sql_string(str(csv_path))
-        output_sql = sql_string(str(parquet_path))
-        tenant_sql = sql_string(tenant_id)
-        dataset_sql = sql_string(dataset)
-        file_sql = sql_string(csv_path.name)
-        timestamp_sql = sql_string(ingested_at.isoformat())
+        active_limits = limits or GateLimits.from_env()
+        gate_check(csv_path, active_limits)
+        converted = convert_to_parquet(unit, parquet_path, ingested_at, active_limits)
+        row_count = converted.row_count
 
-        # نستخدم DuckDB لتحويل CSV إلى Parquet مع إضافة أعمدة إضافية للـ metadata.
-        query = f"""
-            COPY (
-                SELECT
-                    *,
-                    {tenant_sql} AS tenant_id,
-                    {dataset_sql} AS dataset,
-                    {file_sql} AS source_file,
-                    CAST({timestamp_sql} AS TIMESTAMPTZ)
-                        AS ingested_at
-                FROM read_csv_auto({source_sql}, header = true)
-            )
-            TO {output_sql}
-            (FORMAT PARQUET, COMPRESSION ZSTD)
-        """
-
-        with duckdb.connect() as con:
-            con.execute(query)
-            # نحسب عدد الصفوف في الـ Parquet الناتج للتحقق من صحة التحويل.
-            row_count = con.execute(
-                "SELECT COUNT(*) FROM read_parquet(?)",
-                [str(parquet_path)],
-            ).fetchone()[0]
-
-        parquet_size = parquet_path.stat().st_size # parquet_size: حجم ملف Parquet بالـ Bytes.
-        parquet_hash = sha256_file(parquet_path) # parquet_hash: SHA-256 للملف بعد التحويل.
+        parquet_size = parquet_path.stat().st_size
+        parquet_hash = sha256_file(parquet_path)
 
         client = s3_client or get_s3_client()
         client.upload_file(
@@ -181,7 +181,6 @@ def ingest_file(
             parquet_checksum=parquet_hash,
         )
 
-        # هنا بنسجل إن الملف ده اتعالج بنجاح ضمن الـ Pipeline Run الحالية.
         if run_id:
             record_run_file(
                 run_id=run_id,
@@ -195,12 +194,16 @@ def ingest_file(
 
         print(
             f"SUCCESS | {tenant_id} | {dataset} | "
-            f"{row_count} rows | Manifest recorded"
+            f"{row_count} rows | {converted.source_format} | Manifest recorded"
         )
+        profile_landed_file(parquet_path, tenant_id, dataset, manifest_id, file_hash)
         return "SUCCESS"
 
     except Exception as exc:
-        error_msg = str(exc)[:4000]
+        parquet_path.unlink(missing_ok=True)
+        error_msg = (
+            f"REJECTED: {exc.reason}" if isinstance(exc, FileRejected) else str(exc)
+        )[:4000]
         manifest_id = record_manifest(
             tenant_id=tenant_id,
             dataset=dataset,
@@ -224,6 +227,54 @@ def ingest_file(
         raise
 
 
+def profile_landed_file(parquet_path: Path, tenant_id: str, dataset: str, manifest_id, source_checksum: str) -> None:
+    """Profile a landed file and store the result. Best effort: a profiling problem never fails ingestion.
+
+    Set ATLAS_PROFILE=0 to skip.
+    """
+    if os.getenv("ATLAS_PROFILE", "1") == "0":
+        return
+    try:
+        profile = profile_parquet(parquet_path, tenant_id, dataset)
+        record_profile(
+            tenant_id=tenant_id,
+            dataset=dataset,
+            manifest_id=manifest_id,
+            source_checksum=source_checksum,
+            profile_version=PROFILE_VERSION,
+            row_count=profile["row_count"],
+            column_count=profile["column_count"],
+            profile_json=profile_to_json(profile),
+        )
+        print(f"PROFILED | {tenant_id} | {dataset} | {profile['column_count']} columns")
+    except Exception as exc:  # noqa: BLE001
+        print(f"WARN | {tenant_id} | {dataset} | profiling skipped: {str(exc)[:300]}")
+
+
+def quarantine_rejected_file(path: Path, tenant_id: str, reason: str, rejected_dir: Path) -> Path:
+    """Move a refused file to ``rejected/<tenant>/`` with a ``.reason.json`` beside it."""
+    target_dir = rejected_dir / tenant_id
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / path.name
+    if target.exists():
+        target = target_dir / f"{uuid.uuid4().hex[:8]}_{path.name}"
+    shutil.move(str(path), str(target))
+    Path(str(target) + ".reason.json").write_text(
+        json.dumps(
+            {
+                "tenant_id": tenant_id,
+                "file": path.name,
+                "reason": reason,
+                "rejected_at": datetime.now(timezone.utc).isoformat(),
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return target
+
+
 def ensure_bucket_exists(client, bucket_name: str):
     try:
         client.head_bucket(Bucket=bucket_name)
@@ -236,9 +287,11 @@ def ensure_bucket_exists(client, bucket_name: str):
             raise
 
 
-def main(run_id: Optional[str] = None, data_dir: Path = DATA_DIR) -> str:
+def main(run_id: Optional[str] = None, data_dir: Optional[Path] = None) -> str:
+    data_dir = Path(data_dir) if data_dir else DATA_DIR
     if not data_dir.exists():
-        raise FileNotFoundError(f"Data directory not found: {data_dir}")
+        raise FileNotFoundError(f"Landing directory not found: {data_dir}")
+    rejected_dir = Path(os.getenv("ATLAS_REJECTED_DIR", data_dir / "rejected"))
 
     active_run_id = resolve_run_id(run_id)
     client = get_s3_client()
@@ -246,12 +299,8 @@ def main(run_id: Optional[str] = None, data_dir: Path = DATA_DIR) -> str:
     ensure_manifest_table()
     ensure_bucket_exists(client, BUCKET)
 
-    # ده List Comprehension بيجمع كل ملفات CSV الموجودة داخل فولدرات الـ Tenants.
-    discovered = [
-        (tenant_dir.name, csv_path)
-        for tenant_dir in sorted(p for p in data_dir.iterdir() if p.is_dir())
-        for csv_path in sorted(tenant_dir.glob("*.csv"))
-    ]
+    limits = GateLimits.from_env()
+    discovered = list(discover(data_dir, limits))
 
     start_ingestion_run(
         run_id=active_run_id,
@@ -260,26 +309,39 @@ def main(run_id: Optional[str] = None, data_dir: Path = DATA_DIR) -> str:
     )
 
     failures = []
+    rejected = {}  # path -> (tenant_id, [reasons])
     processed = 0
 
-    for tenant_id, csv_path in discovered:
+    for unit in discovered:
         try:
             ingest_file(
-                csv_path,
-                tenant_id,
+                unit.path,
+                unit.tenant_id,
                 run_id=active_run_id,
                 s3_client=client,
+                dataset=unit.dataset,
+                sheet=unit.sheet,
+                limits=limits,
             )
             processed += 1
         except Exception as exc:
             failures.append(
                 {
-                    "tenant": tenant_id,
-                    "dataset": csv_path.stem,
-                    "error": str(exc),
+                    "tenant": unit.tenant_id,
+                    "dataset": unit.dataset,
+                    "error": exc.reason if isinstance(exc, FileRejected) else str(exc),
                 }
             )
-            print(f"FAILED | {tenant_id} | {csv_path.stem} | {exc}")
+            if isinstance(exc, FileRejected):
+                rejected.setdefault(unit.path, (unit.tenant_id, []))[1].append(
+                    f"{unit.dataset}: {exc.reason}"
+                )
+            print(f"FAILED | {unit.tenant_id} | {unit.dataset} | {exc}")
+
+    # Move refused files only after every unit of a workbook has been tried.
+    for path, (tenant_id, reasons) in rejected.items():
+        moved = quarantine_rejected_file(path, tenant_id, "; ".join(reasons), rejected_dir)
+        print(f"REJECTED | {tenant_id} | moved to {moved}")
 
     if failures:
         run_status = "PARTIAL_FAILURE" if processed > 0 else "FAILED"
@@ -304,7 +366,8 @@ def main(run_id: Optional[str] = None, data_dir: Path = DATA_DIR) -> str:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Ingest generated CSVs into Bronze Parquet.")
+    parser = argparse.ArgumentParser(description="Ingest landed files (CSV, TSV, Excel, JSON, Parquet) into Bronze Parquet.")
     parser.add_argument("--run-id", default=None, help="Explicit ingestion run_id.")
+    parser.add_argument("--landing-dir", default=None, help="Landing zone root (default: ATLAS_LANDING_DIR).")
     args = parser.parse_args()
-    main(run_id=args.run_id)
+    main(run_id=args.run_id, data_dir=args.landing_dir)

@@ -166,10 +166,11 @@ def resolve_to_canonical_schema(
             phys_sql = spark_datatype_to_sql(physical_fields[col_spec.name].dataType)
             target_sql = spark_datatype_to_sql(col_spec.data_type)
             if not is_type_evolution_compatible(phys_sql, target_sql) and phys_sql != target_sql:
-                # Allow safe string -> date/decimal/numeric only if compatible; reject mismatched primitives
+                # Bronze lands text formats as text, so VARCHAR -> DATE/BIGINT/DECIMAL is the normal
+                # path; values that fail the cast are handled by Silver quality rules.
                 if not (
                     phys_sql == "VARCHAR"
-                    and target_sql in {"VARCHAR", "DATE", "BIGINT"}
+                    and (target_sql in {"VARCHAR", "DATE", "BIGINT"} or target_sql.startswith("DECIMAL"))
                 ) and not (
                     phys_sql in {"BIGINT", "INTEGER", "DOUBLE", "FLOAT"}
                     and target_sql.startswith("DECIMAL")

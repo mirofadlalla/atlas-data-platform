@@ -30,6 +30,8 @@ class QualityEvaluationResult:
     deduplicated_rows: int
     cleaned_rows: int
     rule_rejection_counts: Dict[str, int] = field(default_factory=dict)
+    # Observe-mode rules: rows that would fail, counted but never rejected.
+    soft_rule_counts: Dict[str, int] = field(default_factory=dict)
 
 
 def trimmed_or_null(col_name: str) -> Column:
@@ -153,8 +155,13 @@ def evaluate_and_partition(
     uppercase_cols: Iterable[str] = (),
     tie_breaker_cols: Optional[Sequence[str]] = None,
     processing_timestamp: Optional[str] = None,
+    soft_rules: Sequence[QualityRule] = (),
 ) -> QualityEvaluationResult:
-    """Evaluate quality rules, isolate quarantine rows, standardize & deduplicate valid rows."""
+    """Evaluate quality rules, isolate quarantine rows, standardize & deduplicate valid rows.
+
+    ``soft_rules`` are observe-only: they are counted over all input rows and reported
+    in ``soft_rule_counts`` but never reject a row.
+    """
     temp_cols = [c for c in df.columns if c.startswith("_atlas_")]
     source_cols = [c for c in df.columns if c not in temp_cols]
 
@@ -191,6 +198,10 @@ def evaluate_and_partition(
                     ).otherwise(0)
                 ).alias(f"rule_{idx}")
             )
+        for idx, rule in enumerate(soft_rules):
+            agg_exprs.append(
+                F.sum(F.when(rule.invalid_condition, 1).otherwise(0)).alias(f"soft_{idx}")
+            )
         stats = evaluated.agg(*agg_exprs).collect()[0]
 
         input_rows = int(stats["input_rows"] or 0)
@@ -200,6 +211,12 @@ def evaluate_and_partition(
             rule.rule_id: int(stats[f"rule_{idx}"] or 0)
             for idx, rule in enumerate(rules)
             if int(stats[f"rule_{idx}"] or 0) > 0
+        }
+
+        soft_counts = {
+            rule.rule_id: int(stats[f"soft_{idx}"] or 0)
+            for idx, rule in enumerate(soft_rules)
+            if int(stats[f"soft_{idx}"] or 0) > 0
         }
 
         proc_ts = processing_timestamp or datetime.now(timezone.utc).isoformat()
@@ -259,4 +276,5 @@ def evaluate_and_partition(
         deduplicated_rows=deduplicated_rows,
         cleaned_rows=cleaned_rows,
         rule_rejection_counts=rule_counts,
+        soft_rule_counts=soft_counts,
     )

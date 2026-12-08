@@ -10,5 +10,10 @@ USER airflow
 RUN pip install --no-cache-dir \
     boto3 \
     duckdb \
+    openpyxl \
+    pyyaml \
+    pyarrow \
+    sqlglot \
+    clickhouse-connect \
     "psycopg[binary]" \
     pyspark==4.1.0

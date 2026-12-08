@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 import tempfile
 from typing import Any, Dict, List, Optional, Tuple
@@ -12,6 +13,13 @@ from pyspark.sql import DataFrame, SparkSession
 from quality.bronze.manifest_repository import ExpectedFileRecord, ManifestRepository
 from quality.bronze.s3_storage import S3Storage
 from transform.silver.config import SilverConfig, create_spark_session
+from transform.silver.engine import (
+    DatasetSpec,
+    execution_order,
+    failed_parents,
+    load_pack,
+    spec_from_contract,
+)
 from transform.silver.reader import BronzeReader, verify_dataframe_tenant_isolation
 from transform.silver.schema_registry import (
     SilverMetadataRepository,
@@ -48,6 +56,7 @@ class SilverDatasetSummary:
     deduplicated_rows: int = 0
     cleaned_rows: int = 0
     rule_rejection_counts: Dict[str, int] = field(default_factory=dict)
+    soft_rule_counts: Dict[str, int] = field(default_factory=dict)
     silver_s3_prefix: Optional[str] = None
     quarantine_s3_prefix: Optional[str] = None
     error_message: Optional[str] = None
@@ -108,8 +117,22 @@ class SilverPipeline:
         silver_repo: Optional[SilverMetadataRepository] = None,
         s3_storage: Optional[S3Storage] = None,
         spark: Optional[SparkSession] = None,
+        rule_specs: Optional[Dict[str, DatasetSpec]] = None,
+        contract_provider=None,
     ):
+        """``rule_specs``: domain-pack specs by dataset (default: the e-commerce pack; set
+        ATLAS_SILVER_ENGINE=legacy to use the original hand-written transformations).
+        ``contract_provider``: optional ``(tenant_id, dataset) -> approved contract dict | None``;
+        a contract adds typing and learned rules, and defines rules for datasets with no pack."""
         self.config = config or SilverConfig.from_env()
+        if rule_specs is not None:
+            self.pack_specs = rule_specs
+        elif os.getenv("ATLAS_SILVER_ENGINE", "engine").lower() == "legacy":
+            self.pack_specs = {}
+        else:
+            self.pack_specs = load_pack()
+        self.contract_provider = contract_provider
+        self._spec_cache: Dict[Tuple[str, str], Tuple[Optional[DatasetSpec], Optional[Dict[str, Any]]]] = {}
         val_cfg = self.config.to_validation_config()
         self.manifest_repo = manifest_repo or ManifestRepository(config=val_cfg)
         self.silver_repo = silver_repo or SilverMetadataRepository(
@@ -121,6 +144,23 @@ class SilverPipeline:
         self.reader = BronzeReader(self.s3_storage, config=self.config)
         self.writer = SilverWriter(self.s3_storage, config=self.config)
         self._external_spark = spark
+
+    def _spec_and_contract(self, tenant_id: str, dataset: str):
+        """Spec (pack and/or contract) and the approved contract for one tenant dataset, cached per run."""
+        key = (tenant_id, dataset)
+        if key not in self._spec_cache:
+            pack = self.pack_specs.get(dataset)
+            contract = self.contract_provider(tenant_id, dataset) if self.contract_provider else None
+            spec = spec_from_contract(contract, pack) if contract is not None else pack
+            self._spec_cache[key] = (spec, contract)
+        return self._spec_cache[key]
+
+    def _effective_transformation_version(self, contract: Optional[Dict[str, Any]]) -> str:
+        """Transformation version plus the contract hash, so a new contract re-runs the dataset."""
+        base = self.config.transformation_version
+        if contract is not None and contract.get("contract_hash"):
+            return f"{base}+c{contract['contract_hash'][:8]}"
+        return base
 
     def _get_spark(self) -> Tuple[SparkSession, bool]:
         if self._external_spark is not None:
@@ -159,6 +199,7 @@ class SilverPipeline:
             tenants_map.setdefault(tenant_id, {})[dataset] = recs
 
         summaries: List[SilverDatasetSummary] = []
+        self._spec_cache = {}
         spark, owns_spark = self._get_spark()
         try:
             with tempfile.TemporaryDirectory(prefix="atlas_silver_") as tmp:
@@ -167,12 +208,28 @@ class SilverPipeline:
                     tenant_datasets = tenants_map[tenant_id]
                     tenant_refs: Dict[str, DataFrame] = {}
                     tenant_failed = False
+                    failed_datasets: set = set()
+                    tenant_specs = {
+                        d: self._spec_and_contract(tenant_id, d)[0]
+                        for d in tenant_datasets
+                        if self._spec_and_contract(tenant_id, d)[0] is not None
+                    }
 
-                    for dataset in _ordered_datasets_for_tenant(list(tenant_datasets.keys())):
+                    for dataset in execution_order(list(tenant_datasets.keys()), tenant_specs):
                         records = tenant_datasets[dataset]
-                        if tenant_failed and dataset in {"orders", "order_items", "returns"}:
-                            # Parent failure prevents safe FK validation for child datasets of this tenant
-                            msg = f"Skipped due to upstream parent dataset failure in tenant '{tenant_id}'"
+                        blocked_by = failed_parents(dataset, tenant_specs, failed_datasets)
+                        legacy_block = (
+                            tenant_failed
+                            and dataset not in tenant_specs
+                            and dataset in {"orders", "order_items", "returns"}
+                        )
+                        if blocked_by or legacy_block:
+                            # A failed parent prevents safe FK validation; only its children are held
+                            failed_datasets.add(dataset)
+                            msg = (
+                                f"Skipped due to upstream parent dataset failure in tenant '{tenant_id}'"
+                                + (f" ({', '.join(blocked_by)})" if blocked_by else "")
+                            )
                             self.silver_repo.record_dataset_output(
                                 silver_run_id=silver_run_id,
                                 tenant_id=tenant_id,
@@ -220,6 +277,7 @@ class SilverPipeline:
                                 tenant_refs[dataset] = silver_df
                         except Exception as exc:
                             tenant_failed = True
+                            failed_datasets.add(dataset)
                             err = str(exc)[:4000]
                             self.silver_repo.record_dataset_output(
                                 silver_run_id=silver_run_id,
@@ -321,6 +379,8 @@ class SilverPipeline:
         force: bool,
     ) -> Tuple[SilverDatasetSummary, Optional[DataFrame]]:
         input_checksums = sorted(r.checksum for r in records)
+        spec, contract_doc = self._spec_and_contract(tenant_id, dataset)
+        transformation_version = self._effective_transformation_version(contract_doc)
         active_schemas = self.manifest_repo.get_active_schemas([(tenant_id, dataset)])
         active_schema = active_schemas.get((tenant_id, dataset))
 
@@ -330,7 +390,7 @@ class SilverPipeline:
                 prev is not None
                 and prev["input_checksums"] == input_checksums
                 and prev["schema_version"] == active_schema.schema_version
-                and prev["transformation_version"] == self.config.transformation_version
+                and prev["transformation_version"] == transformation_version
                 and prev["canonical_version"] == self.config.canonical_version
                 and prev["manifest_s3_key"]
                 and prev["manifest_s3_key"]
@@ -407,9 +467,11 @@ class SilverPipeline:
             dataset=dataset,
             df=resolved.df,
             ingestion_run_id=ingestion_run_id,
-            transformation_version=self.config.transformation_version,
+            transformation_version=transformation_version,
             schema_version=evolution_report.schema_version,
             reference_dfs=tenant_refs,
+            spec=spec,
+            contract=contract_doc,
         )
 
         if result.input_rows != result.accepted_rows + result.rejected_rows:
@@ -439,13 +501,14 @@ class SilverPipeline:
                 "schema_version": evolution_report.schema_version,
                 "schema_hash": evolution_report.schema_hash,
                 "canonical_version": self.config.canonical_version,
-                "transformation_version": self.config.transformation_version,
+                "transformation_version": transformation_version,
                 "input_checksums": input_checksums,
                 "input_rows": result.input_rows,
                 "accepted_rows": result.accepted_rows,
                 "rejected_rows": result.rejected_rows,
                 "deduplicated_rows": result.deduplicated_rows,
                 "cleaned_rows": result.cleaned_rows,
+                "soft_rule_counts": result.soft_rule_counts,
             },
             temp_root=temp_root,
         )
@@ -456,7 +519,7 @@ class SilverPipeline:
             dataset=dataset,
             schema_version=evolution_report.schema_version,
             canonical_version=self.config.canonical_version,
-            transformation_version=self.config.transformation_version,
+            transformation_version=transformation_version,
             input_checksums=input_checksums,
             silver_s3_prefix=published.silver_s3_prefix,
             quarantine_s3_prefix=published.quarantine_s3_prefix,
@@ -490,6 +553,7 @@ class SilverPipeline:
                 deduplicated_rows=result.deduplicated_rows,
                 cleaned_rows=result.cleaned_rows,
                 rule_rejection_counts=result.rule_rejection_counts,
+                soft_rule_counts=result.soft_rule_counts,
                 silver_s3_prefix=published.silver_s3_prefix,
                 quarantine_s3_prefix=published.quarantine_s3_prefix,
             ),

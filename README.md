@@ -1,66 +1,74 @@
 # Atlas Data Platform
 
-**An end-to-end data engineering platform designed to power analytics and data-aware AI agents in Atlas AI.**
+**A multi-tenant data platform that turns whatever a tenant uploads into trustworthy, queryable data for Atlas AI agents.**
 
-Atlas Data Platform is a multi-tenant data infrastructure for ingesting, storing, validating, transforming, and serving structured and unstructured data.
+Tenants drop real files (CSV, Excel, JSON, Parquet) into a landing zone. The platform stores them faithfully, **profiles every column, infers what each column means and how tables join, writes a versioned contract** for each dataset, cleans the data through a generic rule engine, serves it from ClickHouse, and publishes a **semantic catalog and guarded SQL tools** so an agent can answer questions without ever touching another tenant's data or any PII column.
 
-It provides the data foundation for Atlas AI, allowing its agents to answer questions using both structured analytical data and unstructured documents.
+Nothing about a tenant's schema is hardcoded. E-commerce is only one *domain pack* (data, not code) that ships with the platform.
 
 ## Architecture Overview
 
 ```mermaid
 flowchart TD
-    A["Data Sources"] --> B["Python Ingestion"]
-    B --> C["Synthetic CSV Data"]
-    C --> D["DuckDB Processing"]
-    D --> E["Parquet Files"]
-    E --> F["S3-Compatible Object Storage"]
-    B --> G["PostgreSQL Ingestion Manifest"]
+    A["Landing zone<br/>CSV / TSV / Excel / JSON / Parquet"] --> B["File gate<br/>type, size, zip-bomb, limits"]
+    B -->|refused| R["rejected/ + reason"]
+    B --> C["Bronze: raw-faithful Parquet<br/>(text stays text, names cleaned)"]
+    C --> D["Column profiler<br/>types, nulls, ranges, patterns"]
+    D --> E["Classifier<br/>roles, keys, joins, fact/dimension"]
+    E --> F["Contract builder + approval policy<br/>versioned, reviewable"]
+    F -->|approved contract| G["Silver engine (PySpark)<br/>domain pack + contract rules"]
+    C --> G
+    G --> H["Silver + Quarantine (S3)"]
+    H --> I["ClickHouse loader<br/>DB per tenant, atomic swap"]
+    I --> J["Generic Gold<br/>daily rollups, join views"]
+    I --> K["Semantic catalog (per tenant)"]
+    K --> L["Agent tools<br/>catalog slice, guarded SQL, sample values"]
+    J --> L
+    L --> M["Atlas AI agent"]
 
-    F --> H["Bronze Data Lake"]
-    H --> I["Silver Transformations"]
-    I --> J["Gold Data Models"]
-    J --> K["ClickHouse Warehouse"]
-
-    L["Apache Airflow"] -.-> B
-    L -.-> I
-    L -.-> J
-
-    K --> M["Atlas AI SQL Tool"]
-    H --> N["Future Document / Data Integration"]
-    M --> O["Atlas AI Agents"]
-    N --> O
+    N["PostgreSQL metadata<br/>manifest, profiles, contracts, catalogs, audit"] -.-> C
+    N -.-> F
+    N -.-> K
+    O["Apache Airflow"] -.-> C
+    O -.-> G
+    O -.-> I
 ```
 
 ## Technology Stack
 
 | Component | Technology | Responsibility |
 |---|---|---|
-| Ingestion | Python | Data ingestion and application logic |
-| Object Storage | S3-compatible Silo | Data Lake storage |
-| File Format | Apache Parquet | Columnar storage |
-| Local Analytics | DuckDB | CSV processing and Parquet generation |
-| Distributed Processing | Apache Spark / PySpark | Distributed data processing |
-| Transformations | dbt | SQL transformations and testing |
-| Data Warehouse | ClickHouse | Analytical queries |
-| Metadata | PostgreSQL | Ingestion tracking and metadata |
-| Orchestration | Apache Airflow | Workflow scheduling and execution |
-| Infrastructure | Docker Compose | Local infrastructure |
+| Landing & Bronze | Python, DuckDB, openpyxl | File gate, format sniffing, raw-faithful Parquet conversion |
+| Object storage | S3-compatible (`pgsty/silo`) | Bronze, Silver and quarantine data lake |
+| File format | Apache Parquet (ZSTD) | Columnar storage |
+| Profiling / classification | Python + DuckDB | Column statistics, roles, keys, relationships |
+| Contracts | Python, PostgreSQL (`JSONB`) | Versioned per-dataset contracts and approval policy |
+| Silver | PySpark 4.1 + declarative rule engine (`pyyaml`) | Typing, validation, quarantine, deduplication |
+| Serving | ClickHouse 25.8 (`clickhouse-connect`) | Per-tenant analytical database |
+| SQL safety | `sqlglot` | Static validation of agent SQL |
+| Metadata | PostgreSQL 17 | Manifest, profiles, contracts, catalogs, audit |
+| Orchestration | Apache Airflow 2.10 | End-to-end pipeline |
+| Infrastructure | Docker Compose | Local environment |
+
+## How a tenant dataset flows
+
+1. **Land.** A file arrives under `<landing>/tenant_id=<id>/`. The gate refuses unsupported, empty, oversized, corrupt or zip-bomb files and says why.
+2. **Bronze.** The file is converted to Parquet **without reinterpreting values**: text formats keep every column as text (leading zeros survive, bad cells survive), Parquet keeps native types. Column names become snake_case; the original names and the sniffed encoding/delimiter are kept in the file metadata.
+3. **Profile.** Every column gets null rate, distinct count, ranges, patterns (email, phone, URL, UUID, currency, country) and an **inferred type** decided from the values (day-first vs month-first dates resolved from the data, leading-zero IDs kept as text).
+4. **Classify.** Each column gets a **role** (identifier, amount, quantity, category, status, event date, email, ...) with confidence and the evidence behind it; primary keys and **join relationships are measured on the real data** (value containment), and each table is labelled fact or dimension.
+5. **Contract.** The result becomes a versioned contract per dataset: column types, roles, PII class, keys, deduplication ordering and generated quality rules. Low-risk changes are auto-approved; anything that could change meaning is held for a person.
+6. **Silver.** The generic engine compiles the domain pack and the approved contract into PySpark rules; invalid rows go to quarantine with the rule that rejected them.
+7. **Serve.** Silver is loaded into the tenant's ClickHouse database, daily rollups and join views are generated, and the tenant's read-only agent user is granted exactly what it may read.
+8. **Ask.** The agent gets a catalog slice for its question, writes SQL, and the platform validates and runs it as the tenant's own user.
 
 ## Current Implementation
 
 ### 1. Infrastructure
 
-- Docker Compose environment.
-- PostgreSQL 17.
-- S3-compatible object storage using `pgsty/silo`.
-- ClickHouse 25.8.
-- Apache Airflow 2.10.5 with LocalExecutor.
-- Persistent Docker volumes.
+- Docker Compose environment: PostgreSQL 17, S3-compatible storage (`pgsty/silo`), ClickHouse 25.8, Airflow 2.10.5 (LocalExecutor), persistent volumes.
+- The Airflow image installs PySpark 4.1, `openpyxl`, `pyyaml`, `pyarrow`, `sqlglot` and `clickhouse-connect`.
 
 ### 2. Synthetic Data Generation
-
-Generated datasets for three tenants:
 
 | Tenant | Scenario |
 |---|---|
@@ -68,28 +76,17 @@ Generated datasets for three tenants:
 | `tenant_002` | Data quality issues |
 | `tenant_003` | Schema evolution |
 
-Datasets:
-- Customers
-- Products
-- Orders
-- Order Items
-- Returns
+Datasets: customers, products, orders, order items, returns (15 CSV files, 1,301 records). The generator is a test fixture and the default landing folder; point `ATLAS_LANDING_DIR` at real uploads.
 
-The generated dataset contains 15 CSV files and 1,301 records.
+### 3. Landing Zone & Bronze Ingestion (`scripts/ingest_bronze.py`, `ingestion/ingestors/landing.py`)
 
-### 3. Bronze Ingestion
-
-Implemented a Python-based ingestion pipeline (`scripts/ingest_bronze.py`) that:
-
-- Discovers tenant directories and CSV files dynamically from `data/generated/`.
-- Assigns or accepts a `run_id` (`--run-id`, `ATLAS_RUN_ID`, or `AIRFLOW_CTX_DAG_RUN_ID`) and registers execution state in `ingestion_runs`.
-- Uses DuckDB to process and convert CSVs into ZSTD-compressed Parquet files.
-- Enriches each row with `tenant_id`, `dataset`, `source_file`, and `ingested_at`.
-- Computes both source CSV SHA-256 (`checksum`) and Parquet SHA-256 (`parquet_checksum`) plus `file_size_bytes`.
-- Uploads Parquet files to S3-compatible object storage.
-- Records `SUCCESS`, `FAILED`, and `SKIPPED` per-run outcomes in `ingestion_run_files` so unchanged files skipped via checksum deduplication remain linked to each run.
-
-Storage layout:
+- Discovers `<landing>/tenant_id=<id>/<file>` (plain `<id>/` folders also work). Dataset name is the cleaned file name; a workbook with several non-empty sheets becomes one dataset per sheet (`<file>__<sheet>`).
+- **File gate** before any read: type, size (`ATLAS_MAX_FILE_MB`), emptiness, archive and zip-bomb limits, column and row limits (`ATLAS_MAX_COLUMNS`, `ATLAS_MAX_ROWS`). A refused file is recorded `FAILED` with `REJECTED: <reason>` and moved to `<landing>/rejected/<tenant>/` with a `.reason.json`.
+- **Sniffing**: encoding (BOM, UTF-8, Windows-1256 Arabic, Windows-1252), delimiter (`, ; tab |`), quoting.
+- **Raw-faithful conversion**: CSV/TSV/Excel/JSON land with every column as text; Parquet keeps native types. A ragged CSV is rejected, never silently reshaped.
+- **Column names** cleaned to snake_case (Unicode letters, e.g. Arabic headers, are kept). A source column named like a lineage column (`tenant_id`, `dataset`, `source_file`, `ingested_at`) becomes `source_<name>` so it can never override the platform's tenant column.
+- Adds `tenant_id`, `dataset`, `source_file`, `ingested_at`; computes source and Parquet SHA-256 checksums; uploads to object storage; records outcomes per run (`SUCCESS`, `FAILED`, `SKIPPED` via checksum idempotency).
+- Profiling runs right after a file lands (best effort; `ATLAS_PROFILE=0` disables it).
 
 ```text
 bronze/
@@ -99,133 +96,157 @@ bronze/
         customers-<sha256>.parquet
 ```
 
-### 4. Ingestion Metadata & Schema Registry
+### 4. Metadata (PostgreSQL `atlas_metadata`)
 
-PostgreSQL (`atlas_metadata`) stores ingestion, schema, and validation metadata across:
+| Table | Purpose |
+|---|---|
+| `ingestion_manifest`, `ingestion_runs`, `ingestion_run_files` | Content-addressed Bronze registry and per-run outcomes |
+| `dataset_schemas` | Per-dataset schema versions used by Bronze validation and Silver |
+| `validation_runs`, `validation_results` | Bronze validation reports |
+| `silver_processing_runs`, `silver_dataset_outputs` | Silver run tracking and idempotency |
+| `dataset_profiles` | Latest column profile per landed file (`JSONB`) |
+| `schema_inference_runs` | Versioned tenant inference: roles, keys, relationships |
+| `dataset_contracts` | Versioned contracts; a database rule allows only one `approved` version per dataset |
+| `serving_loads` | What was last loaded to ClickHouse (skip-if-unchanged) |
+| `tenant_catalogs` | Versioned semantic catalogs |
+| `agent_query_audit` | Every agent tool call, per tenant |
 
-- `ingestion_manifest`: Content-addressed Bronze artifact registry (`UNIQUE (tenant_id, dataset, checksum)`) tracking `tenant_id`, `dataset`, `source_file`, `checksum`, `parquet_checksum`, `file_size_bytes`, `row_count`, `s3_key`, `status`, timestamps, and `error_message`.
-- `ingestion_runs` & `ingestion_run_files`: Run-level execution tracking (`RUNNING`, `SUCCESS`, `PARTIAL_FAILURE`, `FAILED`) and per-run file outcomes (`SUCCESS`, `FAILED`, `SKIPPED`).
-- `dataset_schemas`: Per-`(tenant_id, dataset)` schema versions and required-column contracts for metadata-driven schema evolution.
-- `validation_runs` & `validation_results`: Structured Bronze validation run summaries and per-file check results (`UNIQUE (run_id, attempt_number)`).
+### 5. Bronze Validation (`quality/bronze/`)
 
-### 5. Metadata-Driven Bronze Validation Engine
+Entrypoint `validate_ingestion(run_id)`: reconciles manifest against S3 (missing, unexpected, duplicate objects), verifies object size / checksum / readability / row counts, checks tenant and dataset isolation at path and row level, and compares schemas against `dataset_schemas` (additive evolution allowed; removed required columns or incompatible type changes rejected). Downloads are bounded-parallel with immediate cleanup.
 
-Implemented a reusable validation package under `quality/bronze/` with entrypoint `validate_ingestion(run_id)`:
+### 6. Column Profiling (`ingestion/profiling/profiler.py`)
 
-- **Dynamic discovery**: Scopes paginated S3 listing (`list_objects_v2`) to partition prefixes touched by the run and reconciles expected manifest entries against actual S3 objects (missing, unexpected, and duplicate registrations).
-- **File & row integrity**: Verifies S3 object size, optional Parquet SHA-256 checksum, DuckDB Parquet readability, single-pass row counts against `ingestion_manifest.row_count`, and empty-dataset rules.
-- **Tenant & dataset isolation**: Validates partition paths and row-level `tenant_id` / `dataset` values against trusted PostgreSQL manifest metadata.
-- **Schema evolution**: Compares actual DuckDB schemas against `dataset_schemas` per `(tenant_id, dataset)`, allowing additive evolution while rejecting removed required columns or incompatible type changes.
-- **Bounded parallelism & cleanup**: Downloads each object once to a collision-safe temp directory using `ThreadPoolExecutor` and deletes temp files immediately after inspection.
+Produces, for every non-lineage column: null rate (blank counts as null), distinct count (exact, approximate on very large files), length range, numeric stats and percentiles, date ranges, pattern shares, top values for low-cardinality columns, and flags (`constant`, `mostly_null`, `leading_zeros`, `pii_hint`, `possible_boolean`, `ambiguous_date`, `comma_decimal`, `unique_key_candidate`).
 
-### 6. Silver Data Layer (PySpark)
+**Type inference** picks the narrowest type that parses at least 99% of non-null values, so a few bad cells do not change a column's type. PII-looking columns store no top values or samples. The profile also carries the source column mapping and dialect read back from the Parquet metadata.
 
-Implemented the metadata-driven Silver transformation and quarantine layer under `transform/silver/` (`scripts/run_silver.py`):
+### 7. Classification & Relationships (`ingestion/classification/classifier.py`, `scripts/classify_bronze.py`)
 
-- **Bronze Gate Prerequisite**: Verifies `validation_runs.status == 'PASSED'` for the target `ingestion_run_id` before processing.
-- **Physical vs. Canonical Schema**: Inspects physical Bronze Spark schemas, reconciles against `dataset_schemas` (`SilverSchemaRegistry` with Spark/DuckDB type normalization), casts to canonical Silver types (`DECIMAL(18,2)`, `DATE`, `BIGINT`, `STRING`), fills allowed missing optional columns with `NULL`, rejects missing required columns or incompatible type changes, and preserves additive/unknown columns (such as `tenant_003` `orders` columns `currency`, `sales_channel`, `source_updated_at`).
-- **Dataset Transformations**: PySpark DataFrame pipelines for `customers`, `products`, `orders`, `order_items`, and `returns` (plus generic pass-through for new datasets) enforcing whitespace trimming, blank-to-`NULL` normalization, numeric/email/status validation, intra-tenant FK checks, and deterministic deduplication.
-- **Quarantine & Row Accounting**: Invalid rows are isolated to `quarantine/` with `tenant_id`, `dataset`, `source_s3_key`, `ingestion_run_id`, `rejection_reason`, `validation_rule_id`, `processing_timestamp`, and `transformation_version`, preserving `input_rows = accepted_rows + rejected_rows` and `cleaned_rows = accepted_rows - deduplicated_rows`.
-- **Safe Publishing & Idempotency**: Tracks runs and outputs in `silver_processing_runs` and `silver_dataset_outputs`, stages and verifies Parquet outputs before publishing to S3 with `_manifest.json`, and skips unchanged `(input_checksums, schema_version, transformation_version)` inputs unless `--force` is specified.
-- **Runtime S3 Mode**: Uses `S3Storage` staging by default (`ATLAS_SPARK_S3_MODE=staged`) because PySpark 4.1.0 does not bundle `hadoop-aws` JARs, with optional `s3a` mode when Hadoop AWS JARs are configured.
+- **Roles** per column with confidence, evidence strings and a close alternative when one exists; weak calls are marked `needs_review` and appear in a review queue.
+- **Primary keys**: a single unique column (preferring one whose name matches the table), else a unique combination of up to three columns.
+- **Relationships** are reported only when value containment is measured on the real data (default threshold 90%); whole-number IDs additionally need a name match because small integer IDs overlap by accident. Each carries containment, orphan count, cardinality and confidence; the best parent per child column is kept.
+- **Table kind**: fact, dimension or unknown, from foreign keys, measures and dates.
+- Results are stored as a new `schema_inference_runs` version per tenant.
 
-Silver storage layout:
+### 8. Contracts & Approval Policy (`ingestion/contracts/`, `scripts/resolve_contracts.py`)
 
-```text
-silver/
-  tenant_id=tenant_001/
-    dataset=orders/
-      part-<token>-00000.parquet
-      _manifest.json
+A contract is one JSON document per `(tenant, dataset)`: columns (source name, clean name, target type, role, nullability, PII class, description, confidence, evidence), primary key, deduplication ordering column, relationships, generated quality rules and load mode.
 
-quarantine/
-  tenant_id=tenant_002/
-    dataset=order_items/
-      part-<token>-00000.parquet
-      _manifest.json
+**Generated rules**: required key, `CAST_FAILED:<col>` for typed columns, deduplication on the key (hard / always on); foreign keys, measure ranges, category value sets and date plausibility (soft, **observe** mode). Learned rules start in `observe` and need an approval to be enforced.
+
+**Who approves what**
+
+| Change | Handling |
+|---|---|
+| First contract for a dataset | Proposed for one human review |
+| New column; optional column disappears; integer to decimal; relationship added/removed | Auto-approved |
+| Key or required column disappears; incompatible type change; key change; role change on a key or measure; a rule promoted to enforce | Held for approval |
+
+Before diffing, the new contract is stabilised against the approved one (an approved type that still covers the data is kept; an approved role is replaced only by a confident one; vanished optional columns are carried forward as absent) so profiling noise does not create false changes.
+
+```bash
+python3 scripts/resolve_contracts.py --tenant tenant_001                       # build / refresh
+python3 scripts/resolve_contracts.py --tenant tenant_001 --review              # review sheet
+python3 scripts/resolve_contracts.py --tenant tenant_001 --approve orders --by omar
+python3 scripts/resolve_contracts.py --tenant tenant_001 --overrides edits.json --by omar
+python3 scripts/resolve_contracts.py --tenant tenant_001 --promote orders:RANGE:total_amount --by omar
+python3 scripts/resolve_contracts.py --tenant tenant_001 --approve-all --by omar   # synthetic/demo tenants only
 ```
 
-### 7. Apache Spark
+### 9. Silver Data Layer (PySpark, `transform/silver/`)
 
-- PySpark 4.1.0 installed with Java 21 on host; `infra/airflow/Dockerfile` updated with `openjdk-17-jre-headless` and `pyspark==4.1.0` for container execution.
-- Local Spark execution configured with loopback driver settings (`SPARK_LOCAL_IP=127.0.0.1`).
+- **Bronze gate**: processes only runs whose Bronze validation `PASSED`.
+- **Physical vs canonical schema**: reconciles Bronze schemas against `dataset_schemas`; text Bronze is cast to canonical types (`VARCHAR` to `DATE`, `BIGINT`, `DECIMAL`), allowed missing optional columns become `NULL`, required-column loss and incompatible changes are rejected, additive columns are preserved.
+- **Generic engine** (`transform/silver/engine/`): declarative rule specs are compiled into the shared quality / quarantine / deduplication code. Rule types: `required`, `min_value`, `value_range`, `allowed_values`, `pattern`, `foreign_key`, `cast_failed`, `date_plausible`.
+- **Domain pack** (`transform/silver/packs/ecommerce.yaml`): the five original transformations expressed as data, with the same rule IDs, reasons and thresholds. A regression test requires identical accepted / rejected / deduplicated counts against the legacy code on all three synthetic tenants.
+- **Contract-driven datasets**: with `ATLAS_USE_CONTRACTS=1`, an approved contract adds `try_cast` typing (a bad value never crashes the run; it is quarantined as `CAST_FAILED:<col>`) and observe-mode rules, and defines everything for datasets that have no pack. Where a pack also covers the dataset, the pack wins on what it states. The contract hash is part of the transformation version, so a new contract re-runs the dataset.
+- **Observe-mode rules** are counted (`soft_rule_counts`) but never reject rows.
+- **Ordering and blast radius**: datasets run parents-first from the foreign-key graph; when a dataset fails only its children are held.
+- **Quarantine & accounting**: invalid rows go to `quarantine/` with `rejection_reason` and `validation_rule_id`; `input_rows = accepted_rows + rejected_rows` and `cleaned_rows = accepted_rows - deduplicated_rows`.
+- **Safe publishing**: staged and verified Parquet with `_manifest.json`; unchanged `(input checksums, schema version, transformation version)` is skipped unless `--force`.
+- `ATLAS_SILVER_ENGINE=legacy` restores the original hand-written transformations.
 
-### 8. Airflow
+```text
+silver/tenant_id=tenant_001/dataset=orders/part-<token>-00000.parquet, _manifest.json
+quarantine/tenant_id=tenant_002/dataset=order_items/part-<token>-00000.parquet, _manifest.json
+```
 
-- Airflow 2.10.5 infrastructure deployed with PostgreSQL metadata backend and `LocalExecutor`.
-- `atlas_foundation_test` and `atlas_generate_synthetic_data` DAGs available for standalone checks.
-- End-to-end orchestration DAG `atlas_bronze_pipeline` runs:
-  `generate_data >> ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate >> silver_transform >> silver_validation`
-  propagating `{{ run_id }}`, persisting Bronze validation reports idempotently, blocking Silver via fail-closed `silver_gate`, executing Silver transformations, and verifying Silver/Quarantine outputs.
+### 10. Serving: ClickHouse, Catalog & Agent Tools (`serving/`)
+
+**Tenancy.** One ClickHouse database per tenant (`atlas_t_<tenant>`) and one read-only user per tenant (`agent_<tenant>`, password derived from `ATLAS_AGENT_SECRET`). The database enforces the boundary: the user is read-only, resource-limited (execution time, rows read, result rows, memory), and is granted `SELECT` only on the **non-PII columns** of its own tables plus its rollups and join views. A query that names a PII column fails in the database, not only in the validator.
+
+**Loading** (`scripts/load_clickhouse.py`): for every dataset with an approved contract and a successful Silver output, build a staging table from the contract, insert the Silver rows, and swap it in atomically (`EXCHANGE TABLES`). Silver publishes full snapshots, so a rebuild is always correct and also absorbs new columns, widened types and incompatible changes. A dataset is skipped when the Silver output and contract are unchanged; datasets without an approved contract are held, not served; one failing dataset does not stop the others.
+
+**Generic Gold.** For datasets with a temporal column and measures: daily rollups (`r_<dataset>_daily`, plus by up to three category columns) and join views (`j_<child>__<parent>`) from the inferred relationships, both PII-free, capped per tenant.
+
+**Semantic catalog** (`serving/catalog.py`, `scripts/build_catalog.py`): per tenant tables, columns (type, role, unit, range, top values, PII flag, synonyms, `assumed` when a role was a low-confidence call), join paths and rollup metrics. Descriptions and synonyms are rule-based drafts that a person can override. A new version is stored only when contracts or edits change.
+
+**Retrieval** (`serving/retrieval.py`): returns the small slice of the catalog a question needs (tables, columns, category-value matches, join paths with intermediate tables, assumptions). The `Retriever` interface lets an embedding retriever replace the lexical one later.
+
+**Agent tools** (`serving/agent_tools.py`): `get_catalog_slice(question)`, `run_sql(sql)`, `sample_values(table, column)`. The tenant comes from the authenticated `TenantContext`, never from a tool argument. Results are length-capped, control characters stripped, and marked untrusted. Database errors are not leaked to the model. Every call is audited per tenant.
+
+**SQL guard** (`serving/sql_guard.py`): exactly one read-only `SELECT` over catalog objects; rejects other databases and `system.*`, file / URL / remote table functions, `SETTINGS` / `FORMAT` / `INTO`, restricted columns (and `SELECT *` where restricted columns exist), and adds or clamps `LIMIT`. It is one layer; the database grants are the real boundary.
+
+**Evaluation** (`serving/evaluation.py`, `scripts/evaluate_serving.py`): generated questions (row counts, sums, counts by category, monthly trends) answered from ClickHouse and by independent SQL on the Silver data, reported as accuracy per tenant.
+
+```bash
+python3 scripts/load_clickhouse.py --tenant tenant_001            # or --all-tenants, --force
+python3 scripts/build_catalog.py --tenant tenant_001 [--overrides catalog_edits.json]
+python3 scripts/ask_catalog.py --tenant tenant_001 "total revenue by status"
+python3 scripts/ask_catalog.py --tenant tenant_001 --sql "SELECT status, count() FROM orders GROUP BY status"
+python3 scripts/evaluate_serving.py --tenant tenant_001 --min-accuracy 1.0
+```
+
+### 11. Apache Spark
+
+PySpark 4.1.0 with Java 21 on the host (`openjdk-17-jre-headless` in the Airflow image). Local execution uses loopback driver settings (`SPARK_LOCAL_IP=127.0.0.1`). Spark 4 runs with ANSI mode on, so the engine uses `try_cast` for contract typing.
+
+### 12. Airflow
+
+DAG `atlas_bronze_pipeline`:
+
+```text
+generate_data >> ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate
+  >> build_contracts >> silver_transform >> silver_validation
+  >> load_clickhouse >> refresh_catalog >> evaluate_serving
+```
+
+`build_contracts` classifies every tenant and refreshes contracts (new or risky ones stay `proposed` until approved); `silver_transform` runs with `ATLAS_USE_CONTRACTS=1`; `load_clickhouse` serves only approved datasets; `refresh_catalog` and `evaluate_serving` close the loop. `atlas_foundation_test` and `atlas_generate_synthetic_data` remain for standalone checks.
 
 ## Project Structure
 
 ```text
 atlas-data-platform/
 ├── ingestion/
-│   ├── generators/
-│   ├── ingestors/
-│   └── schemas/
-├── lake/
-├── transform/
-│   └── silver/
-│       ├── config.py
-│       ├── pipeline.py
-│       ├── quality.py
-│       ├── reader.py
-│       ├── schema_registry.py
-│       ├── schema_resolver.py
-│       ├── writer.py
-│       └── transformations/
-│           ├── customers.py
-│           ├── order_items.py
-│           ├── orders.py
-│           ├── products.py
-│           └── returns.py
-├── warehouse/
-├── orchestration/
-│   ├── dags/
-│   ├── logs/
-│   └── plugins/
-├── documents/
-├── quality/
-│   └── bronze/
-│       ├── config.py
-│       ├── manifest_repository.py
-│       ├── parquet_validator.py
-│       ├── s3_storage.py
-│       ├── schema_validator.py
-│       ├── tenant_validator.py
-│       ├── validation_engine.py
-│       └── validation_report.py
-├── atlas_integration/
-├── infra/
-│   └── airflow/
+│   ├── generators/            # synthetic multi-tenant data
+│   ├── ingestors/landing.py   # discovery, file gate, sniffing, raw-faithful conversion
+│   ├── profiling/profiler.py  # column profiles and type inference
+│   ├── classification/classifier.py   # roles, keys, relationships, table kinds
+│   └── contracts/
+│       ├── builder.py         # contract + generated rules, overrides, rule promotion
+│       └── policy.py          # diff, stabilisation, auto-approve / hold decisions
+├── transform/silver/
+│   ├── config.py, pipeline.py, quality.py, reader.py, writer.py
+│   ├── schema_registry.py, schema_resolver.py
+│   ├── engine/                # spec, compiler, contract_spec, ordering
+│   ├── packs/ecommerce.yaml   # domain pack
+│   └── transformations/       # legacy per-dataset code (kept for ATLAS_SILVER_ENGINE=legacy and regression)
+├── serving/
+│   ├── ddl.py                 # ClickHouse DDL, rollups, join views, grants
+│   ├── loader.py, clickhouse_client.py
+│   ├── catalog.py, retrieval.py
+│   ├── sql_guard.py, agent_tools.py, evaluation.py
+├── quality/bronze/            # Bronze validation engine
+├── orchestration/dags/        # Airflow DAGs
 ├── scripts/
-├── data/
-│   ├── generated/
-│   └── bronze_temp/
-├── tests/
-│   ├── fakes.py
-│   ├── silver_fakes.py
-│   ├── test_airflow_dag.py
-│   ├── test_bronze_integrity_and_discovery.py
-│   ├── test_bronze_tenant_and_schema.py
-│   ├── test_ingestion_and_live_integration.py
-│   ├── test_silver_customers.py
-│   ├── test_silver_idempotency.py
-│   ├── test_silver_order_items.py
-│   ├── test_silver_orders.py
-│   ├── test_silver_pipeline.py
-│   ├── test_silver_products.py
-│   ├── test_silver_returns.py
-│   ├── test_silver_schema_evolution.py
-│   └── test_silver_tenant_isolation.py
+│   ├── ingest_bronze.py, verify_bronze.py, verify_manifest.py, init_metadata.py
+│   ├── classify_bronze.py, resolve_contracts.py
+│   ├── run_silver.py
+│   ├── load_clickhouse.py, build_catalog.py, evaluate_serving.py, ask_catalog.py
+├── tests/                     # see Tests
+├── infra/airflow/Dockerfile
 ├── docs/
-│   ├── architecture/
-│   │   └── overview.md
-│   └── adrs/
-│       └── 001-data-platform-stack.md
 ├── docker-compose.yml
 └── README.md
 ```
@@ -235,12 +256,12 @@ atlas-data-platform/
 ### Prerequisites
 
 - Docker and Docker Compose
-- Python
+- Python 3.10+
 - Java 21 (for local Spark execution)
 
 ### Environment Variables
 
-Create a `.env` file containing the required credentials:
+Create a `.env` file:
 
 ```env
 POSTGRES_PASSWORD=your_password
@@ -249,80 +270,88 @@ CLICKHOUSE_PASSWORD=your_password
 MINIO_ROOT_USER=your_access_key
 MINIO_ROOT_PASSWORD=your_secret_key
 
+# Derives each tenant's ClickHouse agent password (HMAC); keep it secret and stable
+ATLAS_AGENT_SECRET=long_random_string
+
 AIRFLOW_UID=50000
 AIRFLOW_ADMIN_USERNAME=admin
 AIRFLOW_ADMIN_PASSWORD=your_airflow_password
 AIRFLOW_ADMIN_EMAIL=admin@example.com
 ```
 
+Optional settings:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `ATLAS_LANDING_DIR` | `data/generated` | Landing zone root |
+| `ATLAS_MAX_FILE_MB`, `ATLAS_MAX_COLUMNS`, `ATLAS_MAX_ROWS` | 1024 / 2000 / 100000000 | File gate limits |
+| `ATLAS_PROFILE` | `1` | `0` skips profiling at ingestion |
+| `ATLAS_SILVER_ENGINE` | `engine` | `legacy` uses the original transformations |
+| `ATLAS_USE_CONTRACTS` | `0` | `1` makes Silver use approved contracts |
+| `ATLAS_CREATE_PII_USER` | `0` | `1` also creates a PII-capable ClickHouse user per tenant |
+
 ### Start Infrastructure
 
 ```bash
 docker compose up -d --build
-```
-
-Check running services:
-
-```bash
 docker compose ps
 ```
 
-### Generate Synthetic Data
+### Step by step (one tenant)
 
 ```bash
-python3 ingestion/generators/generate_data.py
+set -a; source .env; set +a
+
+python3 ingestion/generators/generate_data.py        # synthetic landing data (or put real files in the landing zone)
+python3 scripts/init_metadata.py                      # create / migrate metadata tables
+
+python3 scripts/ingest_bronze.py                      # land -> Bronze, profile every column
+python3 scripts/verify_bronze.py --persist            # Bronze validation
+
+python3 scripts/classify_bronze.py --tenant tenant_001
+python3 scripts/resolve_contracts.py --tenant tenant_001
+python3 scripts/resolve_contracts.py --tenant tenant_001 --review
+python3 scripts/resolve_contracts.py --tenant tenant_001 --approve-all --by you   # synthetic data only
+
+ATLAS_USE_CONTRACTS=1 SPARK_LOCAL_IP=127.0.0.1 python3 scripts/run_silver.py --mode all
+
+python3 scripts/load_clickhouse.py --tenant tenant_001
+python3 scripts/build_catalog.py --tenant tenant_001
+python3 scripts/evaluate_serving.py --tenant tenant_001
 ```
 
-### Initialize Metadata
+For a real tenant, review the proposed contracts (`--review`), fix anything wrong with `--overrides`, then approve each dataset. After that, new files for the same tenant flow through automatically and only risky changes wait for a person.
+
+### Tests
 
 ```bash
-set -a
-source .env
-set +a
+# fast, no Spark (landing, profiler, serving, bronze, DAG structure; embedded-engine tests skip without chdb/pgserver)
+python3 -m unittest tests.test_landing_ingestion tests.test_profiler tests.test_serving \
+  tests.test_bronze_integrity_and_discovery tests.test_bronze_tenant_and_schema tests.test_airflow_dag \
+  tests.test_embedded_clickhouse tests.test_embedded_postgres
 
-python3 scripts/init_metadata.py
+# Spark tests: run the modules one at a time (parallel JVMs exhaust memory and crash)
+SPARK_LOCAL_IP=127.0.0.1 python3 -m unittest tests.test_silver_engine
+SPARK_LOCAL_IP=127.0.0.1 python3 -m unittest tests.test_silver_text_bronze
+SPARK_LOCAL_IP=127.0.0.1 python3 -m unittest tests.test_silver_pipeline   # and the other test_silver_* modules
 ```
 
-### Run Bronze Ingestion
-
-```bash
-python3 scripts/ingest_bronze.py
-# Optional explicit run ID:
-python3 scripts/ingest_bronze.py --run-id my_run_001
-```
-
-### Verify Bronze Data
-
-```bash
-# Validates the latest run (or pass --run-id) and optionally persists the report
-python3 scripts/verify_bronze.py --persist
-```
-
-### Verify Ingestion Manifest
-
-```bash
-python3 scripts/verify_manifest.py
-```
-
-### Run Silver Transformations & Validation
-
-```bash
-SPARK_LOCAL_IP=127.0.0.1 python3 scripts/run_silver.py --mode all
-```
-
-### Run Automated Tests
-
-Inside the Airflow container (after rebuilding with `docker compose up -d --build`):
+The two `test_embedded_*` modules skip unless you `pip install chdb pgserver`. Set `POSTGRES_PASSWORD` / `MINIO_ROOT_USER` / `S3_ENDPOINT_URL=http://localhost:9000` to include the live DB/S3 tests. Inside the Airflow container:
 
 ```bash
 docker exec atlas-airflow-scheduler python -m unittest discover -s /opt/airflow/tests -v
 ```
 
-From the host (offline unit & synthetic PySpark tests; set `POSTGRES_PASSWORD`/`MINIO_ROOT_USER`/`S3_ENDPOINT_URL=http://localhost:9000` to include live DB/S3 tests):
-
-```bash
-SPARK_LOCAL_IP=127.0.0.1 python3 -m unittest discover -s tests -v
-```
+| Test module | Covers |
+|---|---|
+| `test_landing_ingestion` | File gate, encodings, delimiters, Excel sheets, JSON, Parquet, name cleaning, ingest/skip/reject flow |
+| `test_profiler` | Type inference, patterns, dates, flags, PII handling |
+| `test_silver_text_bronze` | Silver from all-text Bronze equals Silver from the old typed Bronze |
+| `test_silver_engine` | Pack equals legacy counts on all tenants; a contract alone drives a new dataset |
+| `test_serving` | DDL, grants, catalog, retrieval, SQL-guard red team, agent tools, loader (fake ClickHouse), evaluation |
+| `test_embedded_clickhouse` | Loader, swap, rollups, views, guard SQL and evaluation on a real ClickHouse engine (needs `chdb`) |
+| `test_embedded_postgres` | Metadata, ingest-to-catalog flow, contract rules and audit on a real PostgreSQL (needs `pgserver`) |
+| `test_silver_*`, `test_bronze_*`, `test_airflow_dag` | Per-dataset Silver rules, idempotency, schema evolution, tenant isolation, Bronze validation, DAG structure |
 
 ### Access Services
 
@@ -334,39 +363,57 @@ SPARK_LOCAL_IP=127.0.0.1 python3 -m unittest discover -s tests -v
 | ClickHouse HTTP | http://localhost:8123 |
 | PostgreSQL | localhost:5432 |
 
+## Status and Known Gaps
+
+Verified with automated tests, all passing in a clean virtualenv built from `requirements.txt`: landing and Bronze conversion, profiling, classification, contracts, the Silver engine (including exact parity with the legacy transformations on the synthetic tenants), and the serving layer.
+
+The two riskiest parts have also been run against **real engines** (`tests/test_embedded_clickhouse.py`, `tests/test_embedded_postgres.py`, enabled with `pip install chdb pgserver`):
+
+- **ClickHouse** (embedded `chdb`, ClickHouse 26.x): the generated table DDL, loading, atomic `EXCHANGE TABLES` swap, daily rollups, join views, skip-if-unchanged, no leftover staging tables, SQL produced by the guard, and the evaluation harness (ClickHouse answers equal independent DuckDB answers). Running it found and fixed a real bug (rollups sorted by a nullable key).
+- **PostgreSQL** (bundled `pgserver`): re-runnable DDL, the full ingest, profile, classify, contract, catalog and audit flow across the three synthetic tenants, checksum skipping on re-ingest, contract versioning, and the database rule that allows only one approved contract per dataset.
+
+**Still not verified:** user creation and column-level grants are only *syntax-checked* by ClickHouse's own parser (the embedded engine has no access management), so confirm on a real server that the agent user is denied PII columns and other tenants' databases. The Airflow DAG has not run end to end (its structure tests need Airflow installed), nor has anything run inside Docker Compose, against the S3-compatible store, or against a ClickHouse 25.8 server (the project's pinned version).
+
+**Not implemented:**
+
+- Authenticated sources and a tenant/source registry (tenant identity currently comes from the landing folder name); S3 presigned-upload landing; malware scan.
+- Header-row detection for files with preamble lines.
+- Composite primary keys as join targets; automatic pack matching by contract similarity (packs are chosen by dataset name).
+- Incremental / upsert loading (Silver publishes full snapshots, ClickHouse rebuilds and swaps).
+- Embedding-based retrieval (Qdrant) and LLM-drafted descriptions and synonyms; the interfaces exist, the lexical retriever and rule-based drafts are what runs today.
+- Production hardening (security review, monitoring, CI, deployment) is out of scope for now.
+
+**Behaviour to know:** an approved contract is required before a dataset is served; the first contract of every dataset waits for a review. JSON numbers land in their normalised form (`2.50` becomes `2.5`). A quarantined row shows `NULL` for the value that failed to cast, not the original text.
+
 ## Roadmap
 
-- [x] Infrastructure foundation.
-- [x] Synthetic multi-tenant data generation.
-- [x] S3-compatible object storage.
-- [x] CSV-to-Parquet Bronze ingestion.
-- [x] Tenant isolation metadata.
-- [x] Ingestion manifest.
-- [x] Checksum-based idempotency.
-- [x] Bronze data validation.
-- [x] Metadata-driven Bronze validation engine (`quality/bronze/`).
-- [x] Initial Airflow deployment and test DAG.
-- [x] Local PySpark execution test.
-- [x] Airflow orchestration for Bronze ingestion.
-- [x] Airflow DAG integration for run-scoped validation persistence & fail-closed Silver gate.
-- [x] Modular synthetic test suite covering multi-tenant, multi-file, schema evolution, and failure scenarios.
-- [x] Silver layer data cleaning, standardization, quarantine, and PySpark transformation pipelines (`transform/silver/`).
-- [ ] Live container rebuild & end-to-end Airflow verification for Silver tasks.
-- [ ] dbt models and data quality tests.
-- [ ] Gold layer dimensional models.
-- [ ] ClickHouse analytical serving.
-- [ ] Atlas AI SQL tool integration.
+- [x] Infrastructure foundation, synthetic multi-tenant data, S3-compatible storage.
+- [x] Bronze ingestion, manifest, checksum idempotency, tenant isolation metadata.
+- [x] Metadata-driven Bronze validation engine.
+- [x] Airflow orchestration with run-scoped validation and fail-closed Silver gate.
+- [x] Silver cleaning, standardization, quarantine and PySpark transformations.
+- [x] Landing zone with file gate, multi-format raw-faithful Bronze.
+- [x] Column profiling and value-based type inference.
+- [x] Column-role classification, key and relationship inference.
+- [x] Versioned contracts with an approval policy.
+- [x] Generic Silver engine with a domain pack and contract-driven datasets.
+- [x] ClickHouse loader, generic Gold, semantic catalog, guarded agent tools, evaluation harness (logic tested against fakes).
+- [x] Serving and metadata verified on real engines (embedded ClickHouse, PostgreSQL).
+- [ ] Live end-to-end run: Docker rebuild, Airflow DAG, and ClickHouse users/grants verified on a real server.
+- [ ] Embedding retrieval and LLM-drafted catalog text.
+- [ ] Incremental loading.
 - [ ] Unified structured and unstructured retrieval.
 
 ## Design Principles
 
-- Multi-tenancy and tenant isolation.
-- Immutable raw data in Bronze.
-- Idempotent ingestion.
-- Schema evolution support.
-- Separation of ingestion, transformation, and serving.
+- Multi-tenancy and tenant isolation, enforced by the database where it matters.
+- Immutable, raw-faithful Bronze; typing and cleaning happen in Silver.
+- Nothing about a tenant's schema is hardcoded; behaviour comes from contracts and domain packs.
+- Evidence over guesses: every inferred role, key and join carries its evidence and confidence.
+- Auto-approve low-risk change, hold risky change for a person.
+- Idempotent, content-addressed ingestion and loading.
+- Separation of ingestion, transformation and serving.
 - Reproducible local development environment.
-- Gradual adoption of distributed processing when needed.
 
 ---
 

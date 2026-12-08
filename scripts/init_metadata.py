@@ -203,6 +203,108 @@ CREATE TABLE IF NOT EXISTS silver_dataset_outputs (
 
 CREATE INDEX IF NOT EXISTS idx_silver_outputs_tenant_dataset
 ON silver_dataset_outputs (tenant_id, dataset, status);
+
+CREATE TABLE IF NOT EXISTS dataset_profiles (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id VARCHAR(100) NOT NULL,
+    dataset VARCHAR(100) NOT NULL,
+    manifest_id BIGINT REFERENCES ingestion_manifest(id) ON DELETE CASCADE,
+    source_checksum VARCHAR(64) NOT NULL,
+    profile_version INT NOT NULL,
+    row_count BIGINT NOT NULL,
+    column_count INT NOT NULL,
+    profile_json JSONB NOT NULL,
+    profiled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT unique_dataset_profile
+        UNIQUE (tenant_id, dataset, source_checksum, profile_version)
+);
+
+CREATE INDEX IF NOT EXISTS idx_dataset_profiles_latest
+ON dataset_profiles (tenant_id, dataset, profiled_at DESC);
+
+CREATE TABLE IF NOT EXISTS schema_inference_runs (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id VARCHAR(100) NOT NULL,
+    version INT NOT NULL,
+    classifier_version INT NOT NULL,
+    inference_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT unique_tenant_inference_version UNIQUE (tenant_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS dataset_contracts (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id VARCHAR(100) NOT NULL,
+    dataset VARCHAR(100) NOT NULL,
+    version INT NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    contract_hash VARCHAR(64) NOT NULL,
+    contract_json JSONB NOT NULL,
+    change_summary JSONB NOT NULL DEFAULT '[]'::jsonb,
+    held_reasons JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_by VARCHAR(100) NOT NULL DEFAULT 'auto-policy',
+    approved_by VARCHAR(100),
+    approved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT valid_contract_status
+        CHECK (status IN ('draft', 'proposed', 'approved', 'deprecated')),
+
+    CONSTRAINT unique_dataset_contract_version
+        UNIQUE (tenant_id, dataset, version)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_approved_contract_per_dataset
+ON dataset_contracts (tenant_id, dataset)
+WHERE status = 'approved';
+
+CREATE INDEX IF NOT EXISTS idx_dataset_contracts_lookup
+ON dataset_contracts (tenant_id, dataset, version DESC);
+
+CREATE TABLE IF NOT EXISTS serving_loads (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id VARCHAR(100) NOT NULL,
+    dataset VARCHAR(100) NOT NULL,
+    silver_source TEXT NOT NULL,
+    contract_hash VARCHAR(64) NOT NULL,
+    loader_version INT NOT NULL,
+    row_count BIGINT NOT NULL,
+    loaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_serving_loads_latest
+ON serving_loads (tenant_id, dataset, loaded_at DESC);
+
+CREATE TABLE IF NOT EXISTS tenant_catalogs (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id VARCHAR(100) NOT NULL,
+    version INT NOT NULL,
+    fingerprint VARCHAR(64) NOT NULL,
+    catalog_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT unique_tenant_catalog_version UNIQUE (tenant_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS agent_query_audit (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id VARCHAR(100) NOT NULL,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    tool VARCHAR(50) NOT NULL,
+    role VARCHAR(50),
+    request_id VARCHAR(100),
+    question TEXT,
+    sql_text TEXT,
+    status VARCHAR(20),
+    row_count BIGINT,
+    latency_ms INT,
+    errors JSONB
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_audit_tenant_time
+ON agent_query_audit (tenant_id, occurred_at DESC);
 """
 
 
@@ -407,6 +509,283 @@ def record_run_file(
                 ),
             )
 
+
+
+
+def record_profile(tenant_id, dataset, manifest_id, source_checksum, profile_version, row_count, column_count, profile_json):
+    """Store (or replace) the column profile of one landed file. profile_json is a JSON string."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO dataset_profiles (
+                    tenant_id, dataset, manifest_id, source_checksum,
+                    profile_version, row_count, column_count, profile_json
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+                ON CONFLICT (tenant_id, dataset, source_checksum, profile_version)
+                DO UPDATE SET
+                    manifest_id = EXCLUDED.manifest_id,
+                    row_count = EXCLUDED.row_count,
+                    column_count = EXCLUDED.column_count,
+                    profile_json = EXCLUDED.profile_json,
+                    profiled_at = NOW()
+                RETURNING id
+                """,
+                (tenant_id, dataset, manifest_id, source_checksum, profile_version,
+                 row_count, column_count, profile_json),
+            )
+            row = cur.fetchone()
+    return row[0] if row else None
+
+
+def get_latest_profile(tenant_id, dataset):
+    """Return the most recent profile dict for a tenant dataset, or None."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT profile_json
+                FROM dataset_profiles
+                WHERE tenant_id = %s AND dataset = %s
+                ORDER BY profiled_at DESC
+                LIMIT 1
+                """,
+                (tenant_id, dataset),
+            )
+            row = cur.fetchone()
+    return row[0] if row else None
+
+
+def get_latest_success_manifests(tenant_id):
+    """Latest SUCCESS manifest row per dataset for a tenant: [{id, dataset, s3_key, checksum}]."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT ON (dataset) id, dataset, s3_key, checksum
+                FROM ingestion_manifest
+                WHERE tenant_id = %s AND status = 'SUCCESS'
+                ORDER BY dataset, ingested_at DESC
+                """,
+                (tenant_id,),
+            )
+            rows = cur.fetchall()
+    return [{"id": r[0], "dataset": r[1], "s3_key": r[2], "checksum": r[3]} for r in rows]
+
+
+def record_inference(tenant_id, classifier_version, inference_json):
+    """Store a new tenant inference (classification + relationships) as the next version. inference_json is a JSON string."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO schema_inference_runs (tenant_id, version, classifier_version, inference_json)
+                SELECT %s, COALESCE(MAX(version), 0) + 1, %s, %s::jsonb
+                FROM schema_inference_runs WHERE tenant_id = %s
+                RETURNING version
+                """,
+                (tenant_id, classifier_version, inference_json, tenant_id),
+            )
+            row = cur.fetchone()
+    return row[0] if row else None
+
+
+def get_latest_inference(tenant_id):
+    """Return the most recent inference dict for a tenant, or None."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT inference_json FROM schema_inference_runs WHERE tenant_id = %s ORDER BY version DESC LIMIT 1",
+                (tenant_id,),
+            )
+            row = cur.fetchone()
+    return row[0] if row else None
+
+
+def _contract_row(row):
+    return {
+        "version": row[0], "status": row[1], "contract_hash": row[2], "contract": row[3],
+        "change_summary": row[4], "held_reasons": row[5], "created_by": row[6],
+        "approved_by": row[7], "approved_at": row[8],
+    }
+
+
+_CONTRACT_COLUMNS = "version, status, contract_hash, contract_json, change_summary, held_reasons, created_by, approved_by, approved_at"
+
+
+def get_approved_contract(tenant_id, dataset):
+    """The single approved contract for a dataset, or None."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {_CONTRACT_COLUMNS} FROM dataset_contracts "
+                "WHERE tenant_id = %s AND dataset = %s AND status = 'approved'",
+                (tenant_id, dataset),
+            )
+            row = cur.fetchone()
+    return _contract_row(row) if row else None
+
+
+def get_latest_contract(tenant_id, dataset):
+    """Newest contract version in any status, or None."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {_CONTRACT_COLUMNS} FROM dataset_contracts "
+                "WHERE tenant_id = %s AND dataset = %s ORDER BY version DESC LIMIT 1",
+                (tenant_id, dataset),
+            )
+            row = cur.fetchone()
+    return _contract_row(row) if row else None
+
+
+def list_contracts_by_status(tenant_id, status):
+    """Newest contract per dataset in the given status."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT DISTINCT ON (dataset) dataset, {_CONTRACT_COLUMNS} FROM dataset_contracts "
+                "WHERE tenant_id = %s AND status = %s ORDER BY dataset, version DESC",
+                (tenant_id, status),
+            )
+            rows = cur.fetchall()
+    return {r[0]: _contract_row(r[1:]) for r in rows}
+
+
+def insert_contract(tenant_id, dataset, status, contract_json, contract_hash, change_summary_json, held_reasons_json, created_by="auto-policy"):
+    """Insert the next contract version. status 'approved' deprecates the previous approved one in the same transaction.
+
+    JSON arguments are JSON strings. Returns the new version number.
+    """
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COALESCE(MAX(version), 0) + 1 FROM dataset_contracts WHERE tenant_id = %s AND dataset = %s",
+                (tenant_id, dataset),
+            )
+            version = cur.fetchone()[0]
+            if status == "approved":
+                cur.execute(
+                    "UPDATE dataset_contracts SET status = 'deprecated' "
+                    "WHERE tenant_id = %s AND dataset = %s AND status = 'approved'",
+                    (tenant_id, dataset),
+                )
+            cur.execute(
+                """
+                INSERT INTO dataset_contracts (
+                    tenant_id, dataset, version, status, contract_hash, contract_json,
+                    change_summary, held_reasons, created_by, approved_by, approved_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s,
+                        CASE WHEN %s = 'approved' THEN %s END,
+                        CASE WHEN %s = 'approved' THEN NOW() END)
+                """,
+                (tenant_id, dataset, version, status, contract_hash, contract_json,
+                 change_summary_json, held_reasons_json, created_by, status, created_by, status),
+            )
+    return version
+
+
+def approve_contract(tenant_id, dataset, version, approved_by):
+    """Approve a proposed contract version; the previous approved version becomes deprecated. Returns True if approved."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT status FROM dataset_contracts WHERE tenant_id = %s AND dataset = %s AND version = %s FOR UPDATE",
+                (tenant_id, dataset, version),
+            )
+            row = cur.fetchone()
+            if not row or row[0] != "proposed":
+                return False
+            cur.execute(
+                "UPDATE dataset_contracts SET status = 'deprecated' "
+                "WHERE tenant_id = %s AND dataset = %s AND status = 'approved'",
+                (tenant_id, dataset),
+            )
+            cur.execute(
+                "UPDATE dataset_contracts SET status = 'approved', approved_by = %s, approved_at = NOW() "
+                "WHERE tenant_id = %s AND dataset = %s AND version = %s",
+                (approved_by, tenant_id, dataset, version),
+            )
+    return True
+
+
+def list_tenants():
+    """Tenants that have at least one successful Bronze file."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT DISTINCT tenant_id FROM ingestion_manifest WHERE status = 'SUCCESS' ORDER BY tenant_id")
+            return [r[0] for r in cur.fetchall()]
+
+
+def get_last_serving_load(tenant_id, dataset):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT silver_source, contract_hash, loader_version, row_count, loaded_at FROM serving_loads "
+                "WHERE tenant_id = %s AND dataset = %s ORDER BY loaded_at DESC, id DESC LIMIT 1",
+                (tenant_id, dataset),
+            )
+            row = cur.fetchone()
+    if not row:
+        return None
+    return {"silver_source": row[0], "contract_hash": row[1], "loader_version": row[2], "row_count": row[3], "loaded_at": row[4]}
+
+
+def record_serving_load(tenant_id, dataset, silver_source, contract_hash, loader_version, row_count):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO serving_loads (tenant_id, dataset, silver_source, contract_hash, loader_version, row_count) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (tenant_id, dataset, silver_source, contract_hash, loader_version, row_count),
+            )
+
+
+def record_catalog(tenant_id, fingerprint, catalog_json):
+    """Store a new catalog version unless the latest one has the same fingerprint. Returns the version in force."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT version, fingerprint FROM tenant_catalogs WHERE tenant_id = %s ORDER BY version DESC LIMIT 1",
+                (tenant_id,),
+            )
+            latest = cur.fetchone()
+            if latest and latest[1] == fingerprint:
+                return latest[0]
+            version = (latest[0] if latest else 0) + 1
+            cur.execute(
+                "INSERT INTO tenant_catalogs (tenant_id, version, fingerprint, catalog_json) VALUES (%s, %s, %s, %s::jsonb)",
+                (tenant_id, version, fingerprint, catalog_json),
+            )
+    return version
+
+
+def get_latest_catalog(tenant_id):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT catalog_json FROM tenant_catalogs WHERE tenant_id = %s ORDER BY version DESC LIMIT 1",
+                (tenant_id,),
+            )
+            row = cur.fetchone()
+    return row[0] if row else None
+
+
+def record_agent_audit(event):
+    """Persist one agent tool call. ``event`` is the dict produced by serving.agent_tools."""
+    import json as _json
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO agent_query_audit (tenant_id, tool, role, request_id, question, sql_text, status, row_count, latency_ms, errors) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)",
+                (event["tenant_id"], event["tool"], event.get("role"), event.get("request_id"), event.get("question"),
+                 event.get("sql"), event.get("status"), event.get("row_count"), event.get("latency_ms"),
+                 _json.dumps(event.get("errors") or [])),
+            )
 
 if __name__ == "__main__":
     ensure_manifest_table()
