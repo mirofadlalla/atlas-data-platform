@@ -31,6 +31,12 @@ def _rule_from_contract(rule: Dict[str, Any]) -> Optional[RuleSpec]:
         params = {"to": params.get("to")}
     if rtype == "allowed_values":
         params["null_ok"] = True  # learned value sets only flag new values, never missing ones
+    if rtype == "foreign_key":
+        # the contract names the parent ``parent_dataset``; the engine (and the packs) say ``parent``
+        parent = params.pop("parent_dataset", None) or params.get("parent")
+        if not parent or not params.get("parent_column"):
+            return None  # an incomplete relationship cannot be enforced or ordered; skip, don't crash
+        params["parent"] = parent
     return RuleSpec(
         id=rule["id"],
         type=rtype,
