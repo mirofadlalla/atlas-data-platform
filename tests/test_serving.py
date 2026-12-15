@@ -77,8 +77,8 @@ def setUpModule():
 
 class TestDdl(unittest.TestCase):
     def test_names_and_derived_password(self):
-        self.assertEqual(ddl.tenant_db("Tenant-001"), "atlas_t_tenant_001")
-        self.assertEqual(ddl.agent_user("tenant_001"), "agent_tenant_001")
+        self.assertTrue(ddl.tenant_db("Tenant-001").startswith("atlas_t_tenant_001_"))
+        self.assertTrue(ddl.agent_user("tenant_001").startswith("agent_tenant_001_"))
         self.assertEqual(ddl.agent_password("a", "s"), ddl.agent_password("a", "s"))
         self.assertNotEqual(ddl.agent_password("a", "s"), ddl.agent_password("b", "s"))
         with self.assertRaises(ValueError):
@@ -122,17 +122,17 @@ class TestDdl(unittest.TestCase):
     def test_access_is_column_level_and_excludes_pii(self):
         rollups, views = ddl.rollup_specs(Fixture.contracts), ddl.join_view_specs(Fixture.contracts)
         stmts = ddl.access_statements(TENANT, "pw", Fixture.contracts, rollups, views)
-        self.assertTrue(stmts[0].startswith("CREATE USER IF NOT EXISTS `agent_tenant_001`"))
+        self.assertTrue(stmts[0].startswith(f"CREATE USER IF NOT EXISTS `{ddl.agent_user(TENANT)}`"))
         self.assertIn("readonly = 1", stmts[0])
         self.assertIn("max_execution_time", stmts[0])
-        self.assertTrue(any(s.startswith("REVOKE ALL ON `atlas_t_tenant_001`.*") for s in stmts))
+        self.assertTrue(any(s.startswith(f"REVOKE ALL ON `{ddl.tenant_db(TENANT)}`.*") for s in stmts))
         cust = next(s for s in stmts if "customers`" in s and s.startswith("GRANT SELECT("))
         self.assertNotIn("`email`", cust)
         self.assertIn("`customer_id`", cust)
-        self.assertFalse(any("GRANT SELECT ON `atlas_t_tenant_001`.*" in s for s in stmts))  # no blanket grant
+        self.assertFalse(any(f"GRANT SELECT ON `{ddl.tenant_db(TENANT)}`.*" in s for s in stmts))  # no blanket grant
         self.assertEqual(sum(1 for s in stmts if "_pii" in s), 0)
         with_pii = ddl.access_statements(TENANT, "pw", Fixture.contracts, rollups, views, include_pii_user=True)
-        self.assertTrue(any("agent_tenant_001_pii" in s and "GRANT SELECT ON" in s for s in with_pii))
+        self.assertTrue(any(f"{ddl.agent_user(TENANT)}_pii" in s and "GRANT SELECT ON" in s for s in with_pii))
 
 
 class TestCatalogAndRetrieval(unittest.TestCase):
@@ -339,13 +339,13 @@ class TestLoader(unittest.TestCase):
         self.assertFalse(report.failed)
         self.assertEqual({d.status for d in report.datasets}, {"LOADED"})
         cmds = self.ch.commands
-        self.assertEqual(cmds[0], "CREATE DATABASE IF NOT EXISTS `atlas_t_tenant_001`")
-        self.assertTrue(any(c.startswith("RENAME TABLE `atlas_t_tenant_001`.`orders__stg`") for c in cmds))
+        self.assertEqual(cmds[0], f"CREATE DATABASE IF NOT EXISTS `{ddl.tenant_db(TENANT)}`")
+        self.assertTrue(any(c.startswith(f"RENAME TABLE `{ddl.tenant_db(TENANT)}`.`orders__stg`") for c in cmds))
         self.assertFalse(any(c.startswith("EXCHANGE") for c in cmds))
         self.assertEqual({i[1] for i in self.ch.inserts}, {f"{d}__stg" for d in Fixture.contracts})
         self.assertIn("r_orders_daily", report.rollups)
         self.assertTrue(report.views)
-        self.assertTrue(any(c.startswith("CREATE USER IF NOT EXISTS `agent_tenant_001`") for c in cmds))
+        self.assertTrue(any(c.startswith(f"CREATE USER IF NOT EXISTS `{ddl.agent_user(TENANT)}`") for c in cmds))
         self.assertTrue(any(c.startswith("CREATE OR REPLACE VIEW") for c in cmds))
 
     def test_inserted_columns_match_the_contract_and_drop_lineage(self):
@@ -367,7 +367,7 @@ class TestLoader(unittest.TestCase):
         changed["orders"] = {**Fixture.contracts["orders"], "contract_hash": "different"}
         self.make(contracts=changed, ch=self.ch, log=self.log).load_tenant(TENANT, ["orders"])
         self.assertTrue(any(c.startswith("EXCHANGE TABLES") for c in self.ch.commands))
-        self.assertTrue(any(c.startswith("DROP TABLE `atlas_t_tenant_001`.`orders__stg`") for c in self.ch.commands))
+        self.assertTrue(any(c.startswith(f"DROP TABLE `{ddl.tenant_db(TENANT)}`.`orders__stg`") for c in self.ch.commands))
 
     def test_force_reloads(self):
         loader = self.make()

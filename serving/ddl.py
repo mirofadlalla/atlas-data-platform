@@ -52,12 +52,31 @@ def lit(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+SLUG_MAX = 24      # readable part only; uniqueness comes from the hash
+HASH_LEN = 12      # 48 bits of sha256 over the exact tenant id
+
+
+def tenant_slug(tenant_id: str) -> str:
+    """Collision-free physical name for a tenant: ``<ascii slug>_<hash of the exact id>``.
+
+    ``safe_name`` is lossy (``acme-corp`` and ``acme_corp`` both become ``acme_corp``), which
+    would put two tenants in one database under one user. The hash is taken over the raw id,
+    so distinct ids always get distinct names; the slug is only there so humans can read it.
+    Non-ASCII ids (Arabic names, say) give an empty slug and rely on the hash alone.
+    """
+    if not isinstance(tenant_id, str) or not tenant_id.strip():
+        raise ValueError("tenant_id must be a non-empty string")
+    digest = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:HASH_LEN]
+    slug = re.sub(r"[^a-z0-9]+", "_", tenant_id.lower()).strip("_")[:SLUG_MAX].strip("_")
+    return f"{slug}_{digest}" if slug else f"t_{digest}"
+
+
 def tenant_db(tenant_id: str) -> str:
-    return f"{DB_PREFIX}{safe_name(tenant_id)}"
+    return f"{DB_PREFIX}{tenant_slug(tenant_id)}"
 
 
 def agent_user(tenant_id: str) -> str:
-    return f"agent_{safe_name(tenant_id)}"
+    return f"agent_{tenant_slug(tenant_id)}"
 
 
 def agent_password(tenant_id: str, secret: str) -> str:

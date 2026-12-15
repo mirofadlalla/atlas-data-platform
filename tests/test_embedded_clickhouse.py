@@ -15,6 +15,7 @@ for p in (str(TESTS_DIR.parent), str(TESTS_DIR)):
 from embedded_engines import HAS_CHDB, ChdbClient  # noqa: E402
 
 if HAS_CHDB:
+    from serving import ddl  # noqa: E402
     from serving.agent_tools import AtlasTools, TenantContext  # noqa: E402
     from serving.evaluation import generate_questions, run_evaluation  # noqa: E402
     from serving.loader import ServingLoader  # noqa: E402
@@ -23,11 +24,12 @@ if HAS_CHDB:
 
 @unittest.skipUnless(HAS_CHDB, "chdb is not installed")
 class TestOnRealClickHouse(unittest.TestCase):
-    DB = "atlas_t_tenant_001"
+    DB = None  # set in setUpClass: the physical name is derived from the tenant id
 
     @classmethod
     def setUpClass(cls):
         Fixture.build()
+        cls.DB = ddl.tenant_db(TENANT)
         cls.ch, cls.log = ChdbClient.shared(), FakeLog()
         cls.contracts = dict(Fixture.contracts)
         cls.loader = ServingLoader(
@@ -54,7 +56,7 @@ class TestOnRealClickHouse(unittest.TestCase):
         self.assertIn("customers__country", cols)
 
     def test_access_statements_are_valid_clickhouse_syntax(self):
-        statements = [s for s in self.ch.parsed_only if "agent_tenant_001" in s]
+        statements = [s for s in self.ch.parsed_only if ddl.agent_user(TENANT) in s]
         self.assertTrue(any(s.startswith("CREATE USER") for s in statements))
         self.assertTrue(any(s.startswith("GRANT SELECT(") for s in statements))
         self.assertTrue(any(s.startswith("CREATE QUOTA") for s in statements))
