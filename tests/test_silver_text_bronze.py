@@ -15,7 +15,7 @@ for p in (str(PROJECT_ROOT), str(TESTS_DIR), str(PROJECT_ROOT / "scripts")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from ingestion.generators import generate_data  # noqa: E402
+from examples.ecommerce import generate_data  # noqa: E402
 from ingestion.ingestors.landing import GateLimits, LandedUnit, convert_to_parquet, discover  # noqa: E402
 from silver_fakes import BaseSilverTestCase  # noqa: E402
 from transform.silver.pipeline import SilverPipeline  # noqa: E402

@@ -29,8 +29,9 @@ from ingestion.ingestors.landing import (  # noqa: E402
 from ingestion.profiling.profiler import PROFILE_VERSION, profile_parquet, profile_to_json  # noqa: E402
 
 # Landing zone: <LANDING_DIR>/tenant_id=<id>/<files>  (plain <id>/ folders also work).
-# Defaults to the synthetic generator's output until the orchestration change removes it.
-DATA_DIR = Path(os.getenv("ATLAS_LANDING_DIR", PROJECT_ROOT / "data" / "generated"))
+# Real uploads land here. The e-commerce demo generator writes elsewhere (examples/ecommerce/landing);
+# point ATLAS_LANDING_DIR at it to run the demo.
+DATA_DIR = Path(os.getenv("ATLAS_LANDING_DIR", PROJECT_ROOT / "data" / "landing"))
 REJECTED_DIR = Path(os.getenv("ATLAS_REJECTED_DIR", DATA_DIR / "rejected"))
 TEMP_DIR = PROJECT_ROOT / "data" / "bronze_temp"
 
@@ -287,6 +288,13 @@ def ensure_bucket_exists(client, bucket_name: str):
             raise
 
 
+def no_files_message(data_dir: Path) -> str:
+    return (
+        f"No ingestible files found in the landing zone: {data_dir}. "
+        "Upload files as <landing>/tenant_id=<id>/<file> (or set ATLAS_LANDING_DIR)."
+    )
+
+
 def main(run_id: Optional[str] = None, data_dir: Optional[Path] = None) -> str:
     data_dir = Path(data_dir) if data_dir else DATA_DIR
     if not data_dir.exists():
@@ -307,6 +315,18 @@ def main(run_id: Optional[str] = None, data_dir: Optional[Path] = None) -> str:
         dag_id=os.getenv("AIRFLOW_CTX_DAG_ID"),
         expected_file_count=len(discovered),
     )
+
+    if not discovered:
+        # An empty landing zone must not flow through Bronze/Silver/serving as a "successful" run.
+        message = no_files_message(data_dir)
+        finish_ingestion_run(
+            run_id=active_run_id,
+            status="FAILED",
+            expected_file_count=0,
+            error_summary=message,
+        )
+        print(f"\nIngestion failed (FAILED): {message} | run_id={active_run_id}")
+        raise SystemExit(1)
 
     failures = []
     rejected = {}  # path -> (tenant_id, [reasons])

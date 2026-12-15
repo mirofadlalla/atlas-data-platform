@@ -17,7 +17,7 @@ for p in (str(PROJECT_ROOT), str(TESTS_DIR), str(PROJECT_ROOT / "scripts")):
 
 from ingestion.classification.classifier import DatasetInput, classify_tenant  # noqa: E402
 from ingestion.contracts.builder import build_contract, generate_rules  # noqa: E402
-from ingestion.generators import generate_data  # noqa: E402
+from examples.ecommerce import generate_data  # noqa: E402
 from ingestion.ingestors.landing import GateLimits, LandedUnit, convert_to_parquet, discover  # noqa: E402
 from ingestion.profiling.profiler import profile_parquet  # noqa: E402
 from silver_fakes import BaseSilverTestCase  # noqa: E402

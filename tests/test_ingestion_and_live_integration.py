@@ -14,7 +14,7 @@ if str(PROJECT_ROOT) not in sys.path:
 if str(PROJECT_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
-from ingestion.generators import generate_data  # noqa: E402
+from examples.ecommerce import generate_data  # noqa: E402
 import init_metadata  # noqa: E402
 import ingest_bronze  # noqa: E402
 import verify_bronze  # noqa: E402
@@ -110,10 +110,16 @@ class TestDeterminismAndManifest(unittest.TestCase):
 class TestLiveBronzeIntegration(unittest.TestCase):
     def test_live_bronze_and_manifest_validation(self):
         live_run_id = f"test_live__{uuid.uuid4().hex[:8]}"
-        if not ingest_bronze.DATA_DIR.exists() or not any(ingest_bronze.DATA_DIR.iterdir()):
-            generate_data.main()
+        demo_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(demo_dir.cleanup)
+        original_base = generate_data.BASE_DIR
+        generate_data.BASE_DIR = Path(demo_dir.name)
         try:
-            ingest_bronze.main(run_id=live_run_id)
+            generate_data.main()
+        finally:
+            generate_data.BASE_DIR = original_base
+        try:
+            ingest_bronze.main(run_id=live_run_id, data_dir=Path(demo_dir.name))
             report = verify_bronze.main(run_id=live_run_id, persist=True)
             self.assertEqual(report.status, "PASSED")
             verify_manifest.main(run_id=live_run_id)

@@ -231,7 +231,7 @@ Current capabilities:
 - PostgreSQL metadata backend.
 - Webserver and scheduler.
 - DAG discovery with zero import errors.
-- `atlas_bronze_pipeline` orchestrating `generate_data >> ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate >> silver_transform >> silver_validation` with `{{ run_id }}` propagation, XCom report-path handoff (`--no-fail-on-error`), idempotent PostgreSQL persistence, fail-closed Silver gating, PySpark Silver execution, and Silver output verification.
+- `atlas_bronze_pipeline` orchestrating `ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate >> silver_transform >> silver_validation` with `{{ run_id }}` propagation, XCom report-path handoff (`--no-fail-on-error`), idempotent PostgreSQL persistence, fail-closed Silver gating, PySpark Silver execution, and Silver output verification.
 - Retry policy (`2` retries, `30s` delay; `0` retries on `silver_gate`), task execution timeouts, DAG run timeout, failure callback logging, and idempotent reruns.
 
 Next milestone: Gold layer dimensional models & dbt.

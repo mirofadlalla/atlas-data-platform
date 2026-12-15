@@ -207,19 +207,19 @@ PySpark 4.1.0 with Java 21 on the host (`openjdk-17-jre-headless` in the Airflow
 DAG `atlas_bronze_pipeline`:
 
 ```text
-generate_data >> ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate
+ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate
   >> build_contracts >> silver_transform >> silver_validation
   >> load_clickhouse >> refresh_catalog >> evaluate_serving
 ```
 
-`build_contracts` classifies every tenant and refreshes contracts (new or risky ones stay `proposed` until approved); `silver_transform` runs with `ATLAS_USE_CONTRACTS=1`; `load_clickhouse` serves only approved datasets; `refresh_catalog` and `evaluate_serving` close the loop. `atlas_foundation_test` and `atlas_generate_synthetic_data` remain for standalone checks.
+`build_contracts` classifies every tenant and refreshes contracts (new or risky ones stay `proposed` until approved); `silver_transform` runs with `ATLAS_USE_CONTRACTS=1`; `load_clickhouse` serves only approved datasets; `refresh_catalog` and `evaluate_serving` close the loop. The DAG starts from files already in the landing zone (`ATLAS_LANDING_DIR`, default `data/landing`); it never generates data, and an empty landing zone fails the run instead of passing it silently. `atlas_foundation_test` remains for standalone checks. The e-commerce demo seeder is optional and lives in `examples/ecommerce/`.
 
 ## Project Structure
 
 ```text
 atlas-data-platform/
+├── examples/ecommerce/        # OPTIONAL demo: synthetic tenants + seed DAG (never imported by production code)
 ├── ingestion/
-│   ├── generators/            # synthetic multi-tenant data
 │   ├── ingestors/landing.py   # discovery, file gate, sniffing, raw-faithful conversion
 │   ├── profiling/profiler.py  # column profiles and type inference
 │   ├── classification/classifier.py   # roles, keys, relationships, table kinds
@@ -283,7 +283,7 @@ Optional settings:
 
 | Variable | Default | Effect |
 |---|---|---|
-| `ATLAS_LANDING_DIR` | `data/generated` | Landing zone root |
+| `ATLAS_LANDING_DIR` | `data/landing` | Landing zone root (`<root>/tenant_id=<id>/<file>`) |
 | `ATLAS_MAX_FILE_MB`, `ATLAS_MAX_COLUMNS`, `ATLAS_MAX_ROWS` | 1024 / 2000 / 100000000 | File gate limits |
 | `ATLAS_PROFILE` | `1` | `0` skips profiling at ingestion |
 | `ATLAS_SILVER_ENGINE` | `engine` | `legacy` uses the original transformations |
@@ -302,7 +302,8 @@ docker compose ps
 ```bash
 set -a; source .env; set +a
 
-python3 ingestion/generators/generate_data.py        # synthetic landing data (or put real files in the landing zone)
+# put files in data/landing/tenant_id=<id>/  -- or, for the e-commerce demo:
+#   python3 examples/ecommerce/generate_data.py && export ATLAS_LANDING_DIR=examples/ecommerce/landing
 python3 scripts/init_metadata.py                      # create / migrate metadata tables
 
 python3 scripts/ingest_bronze.py                      # land -> Bronze, profile every column

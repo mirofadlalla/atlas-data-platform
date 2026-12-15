@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 import uuid
 
@@ -13,7 +14,7 @@ for p in (str(PROJECT_ROOT), str(TESTS_DIR), str(PROJECT_ROOT / "scripts")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from ingestion.generators import generate_data  # noqa: E402
+from examples.ecommerce import generate_data  # noqa: E402
 from silver_fakes import BaseSilverTestCase  # noqa: E402
 import init_metadata  # noqa: E402
 import ingest_bronze  # noqa: E402
@@ -101,10 +102,16 @@ class TestSilverLiveIntegration(unittest.TestCase):
     def test_live_bronze_to_silver_and_validation(self):
         init_metadata.ensure_manifest_table()
         live_run_id = f"test_silver_live__{uuid.uuid4().hex[:8]}"
-        if not ingest_bronze.DATA_DIR.exists() or not any(ingest_bronze.DATA_DIR.iterdir()):
-            generate_data.main()
+        demo_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(demo_dir.cleanup)
+        original_base = generate_data.BASE_DIR
+        generate_data.BASE_DIR = Path(demo_dir.name)
         try:
-            ingest_bronze.main(run_id=live_run_id)
+            generate_data.main()
+        finally:
+            generate_data.BASE_DIR = original_base
+        try:
+            ingest_bronze.main(run_id=live_run_id, data_dir=Path(demo_dir.name))
             bronze_report = verify_bronze.main(run_id=live_run_id, persist=True)
             self.assertEqual(bronze_report.status, "PASSED")
             run_silver.main(run_id=live_run_id, mode="all", force=True)

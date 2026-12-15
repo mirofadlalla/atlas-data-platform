@@ -20,7 +20,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from ingestion.classification.classifier import DatasetInput, classify_tenant  # noqa: E402
 from ingestion.contracts.builder import build_contract  # noqa: E402
-from ingestion.generators import generate_data  # noqa: E402
+from examples.ecommerce import generate_data  # noqa: E402
 from ingestion.ingestors.landing import GateLimits, convert_to_parquet, discover  # noqa: E402
 from ingestion.profiling.profiler import profile_parquet  # noqa: E402
 from serving import ddl  # noqa: E402

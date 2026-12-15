@@ -8,3 +8,15 @@ __pycache__/
 
 # Env
 .env
+
+# Runtime data (never commit tenant uploads or pipeline scratch space)
+data/landing/*
+!data/landing/.gitkeep
+data/bronze_temp/
+examples/ecommerce/landing/
+
+# Tests / coverage
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/

@@ -134,7 +134,7 @@ default_args = {
 
 with DAG(
     dag_id="atlas_bronze_pipeline",
-    description="Generate, ingest, validate Bronze, and transform Silver data",
+    description="Ingest landed files, validate Bronze, transform Silver, and serve",
     default_args=default_args,
     start_date=datetime(2026, 1, 1),
     schedule=None,
@@ -143,13 +143,6 @@ with DAG(
     dagrun_timeout=timedelta(minutes=45),
     tags=["atlas", "bronze", "silver", "ingestion", "validation"],
 ) as dag:
-
-    generate_data = BashOperator(
-        task_id="generate_data",
-        bash_command="python /opt/airflow/ingestion/generators/generate_data.py",
-        cwd="/opt/airflow",
-        execution_timeout=timedelta(minutes=5),
-    )
 
     ingest_bronze = BashOperator(
         task_id="ingest_bronze",
@@ -244,8 +237,7 @@ with DAG(
     )
 
     (
-        generate_data
-        >> ingest_bronze
+        ingest_bronze
         >> bronze_validation
         >> persist_validation_report
         >> silver_gate

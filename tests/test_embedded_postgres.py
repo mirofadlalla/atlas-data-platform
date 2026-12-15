@@ -86,7 +86,7 @@ class TestOnRealPostgres(unittest.TestCase):
         import classify_bronze as cb
         import ingest_bronze as ib
         import resolve_contracts as rc
-        from ingestion.generators import generate_data
+        from examples.ecommerce import generate_data
         from serving.agent_tools import AtlasTools, TenantContext
 
         im, s3 = self.im, FileS3()

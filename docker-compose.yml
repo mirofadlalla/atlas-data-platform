@@ -83,6 +83,7 @@ services:
       - ./orchestration/logs:/opt/airflow/logs
       - ./orchestration/plugins:/opt/airflow/plugins
       - ./ingestion:/opt/airflow/ingestion
+      - ./examples:/opt/airflow/examples:ro
       - ./quality:/opt/airflow/quality
       - ./transform:/opt/airflow/transform
       - ./serving:/opt/airflow/serving
@@ -117,6 +118,7 @@ services:
       - ./orchestration/logs:/opt/airflow/logs
       - ./orchestration/plugins:/opt/airflow/plugins
       - ./ingestion:/opt/airflow/ingestion
+      - ./examples:/opt/airflow/examples:ro
       - ./quality:/opt/airflow/quality
       - ./transform:/opt/airflow/transform
       - ./serving:/opt/airflow/serving
@@ -146,6 +148,7 @@ services:
       - ./orchestration/logs:/opt/airflow/logs
       - ./orchestration/plugins:/opt/airflow/plugins
       - ./ingestion:/opt/airflow/ingestion
+      - ./examples:/opt/airflow/examples:ro
       - ./quality:/opt/airflow/quality
       - ./transform:/opt/airflow/transform
       - ./serving:/opt/airflow/serving
