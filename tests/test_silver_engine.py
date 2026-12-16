@@ -21,7 +21,10 @@ from examples.ecommerce import generate_data  # noqa: E402
 from ingestion.ingestors.landing import GateLimits, LandedUnit, convert_to_parquet, discover  # noqa: E402
 from ingestion.profiling.profiler import profile_parquet  # noqa: E402
 from silver_fakes import BaseSilverTestCase  # noqa: E402
+from transform.silver.engine.spec import load_pack  # noqa: E402
 from transform.silver.pipeline import SilverPipeline  # noqa: E402
+
+ECOMMERCE_PACK = PROJECT_ROOT / "examples" / "ecommerce" / "packs" / "ecommerce.yaml"
 
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
 
@@ -65,7 +68,7 @@ class TestSilverEngine(BaseSilverTestCase):
             units = list(discover(Path(gen_dir)))
 
             self._land("run_legacy", units, self.tmp_dir / "b1")
-            legacy = self._pipeline(rule_specs={}).run("run_legacy")  # {} = original hand-written code
+            legacy = self._pipeline(legacy_transformations=True).run("run_legacy")  # original name-keyed code
             self.assertEqual(legacy.status, "SUCCESS")
             legacy_summary = self._summary(legacy)
 
@@ -73,7 +76,7 @@ class TestSilverEngine(BaseSilverTestCase):
             self.setUp()
 
             self._land("run_engine", units, self.tmp_dir / "b2")
-            engine = self._pipeline().run("run_engine")  # default: e-commerce pack through the engine
+            engine = self._pipeline(rule_specs=load_pack(str(ECOMMERCE_PACK))).run("run_engine")  # opt-in e-commerce pack
             self.assertEqual(engine.status, "SUCCESS", [s.error_message for s in engine.dataset_summaries])
             self.assertEqual(self._summary(engine), legacy_summary)
             self.assertTrue(any(v[6] for v in legacy_summary.values()), "synthetic data should trigger some rules")

@@ -13,6 +13,12 @@ export ATLAS_LANDING_DIR=examples/ecommerce/landing
 python scripts/ingest_bronze.py
 ```
 
+The synthetic data is generic CSV; the pack below is what adds the e-commerce rules (FK checks, price/quantity ranges, status values). Enable it with:
+
+```bash
+export ATLAS_DOMAIN_PACK=examples/ecommerce/packs/ecommerce.yaml
+```
+
 `--output-dir <path>` writes somewhere else. Output is deterministic (seed 42, fixed reference date).
 
 ## Run the demo in Docker
@@ -25,5 +31,5 @@ docker compose exec airflow-scheduler \
 ```
 
 or copy `examples/ecommerce/airflow/atlas_demo_seed_dag.py` into `orchestration/dags/` and trigger
-`atlas_demo_ecommerce_seed`. Then trigger `atlas_bronze_pipeline`. Remove the files from
+`atlas_demo_ecommerce_seed`. Add `ATLAS_DOMAIN_PACK=/opt/airflow/examples/ecommerce/packs/ecommerce.yaml` to `.env` (compose passes it through `env_file`) to enable the demo rules, then trigger `atlas_bronze_pipeline`. Remove the files from
 `data/landing/` afterwards if you do not want the demo tenants mixed with real uploads.

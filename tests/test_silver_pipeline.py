@@ -15,7 +15,7 @@ for p in (str(PROJECT_ROOT), str(TESTS_DIR), str(PROJECT_ROOT / "scripts")):
         sys.path.insert(0, p)
 
 from examples.ecommerce import generate_data  # noqa: E402
-from silver_fakes import BaseSilverTestCase  # noqa: E402
+from silver_fakes import BaseSilverTestCase, ecommerce_pack  # noqa: E402
 import init_metadata  # noqa: E402
 import ingest_bronze  # noqa: E402
 import verify_bronze  # noqa: E402
@@ -84,6 +84,7 @@ class TestSilverPipelineEndToEnd(BaseSilverTestCase):
             silver_repo=self.silver_repo,
             s3_storage=self.s3,
             spark=self.spark,
+            rule_specs=ecommerce_pack(),
         )
         report = pipeline.run(run_id)
         self.assertEqual(report.status, "SUCCESS")

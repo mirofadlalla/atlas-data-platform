@@ -4,7 +4,7 @@
 
 Tenants drop real files (CSV, Excel, JSON, Parquet) into a landing zone. The platform stores them faithfully, **profiles every column, infers what each column means and how tables join, writes a versioned contract** for each dataset, cleans the data through a generic rule engine, serves it from ClickHouse, and publishes a **semantic catalog and guarded SQL tools** so an agent can answer questions without ever touching another tenant's data or any PII column.
 
-Nothing about a tenant's schema is hardcoded. E-commerce is only one *domain pack* (data, not code) that ships with the platform.
+Nothing about a tenant's schema is hardcoded. A *domain pack* (data, not code) is an optional, opt-in set of extra rules; the only one in the repo is an e-commerce demo under `examples/ecommerce/`.
 
 ## Architecture Overview
 
@@ -159,13 +159,14 @@ python3 scripts/resolve_contracts.py --tenant tenant_001 --approve-all --by omar
 - **Bronze gate**: processes only runs whose Bronze validation `PASSED`.
 - **Physical vs canonical schema**: reconciles Bronze schemas against `dataset_schemas`; text Bronze is cast to canonical types (`VARCHAR` to `DATE`, `BIGINT`, `DECIMAL`), allowed missing optional columns become `NULL`, required-column loss and incompatible changes are rejected, additive columns are preserved.
 - **Generic engine** (`transform/silver/engine/`): declarative rule specs are compiled into the shared quality / quarantine / deduplication code. Rule types: `required`, `min_value`, `value_range`, `allowed_values`, `pattern`, `foreign_key`, `cast_failed`, `date_plausible`.
-- **Domain pack** (`transform/silver/packs/ecommerce.yaml`): the five original transformations expressed as data, with the same rule IDs, reasons and thresholds. A regression test requires identical accepted / rejected / deduplicated counts against the legacy code on all three synthetic tenants.
+- **Domain pack** (opt-in; the e-commerce demo is `examples/ecommerce/packs/ecommerce.yaml`, enabled with `ATLAS_DOMAIN_PACK`): the five original transformations expressed as data, with the same rule IDs, reasons and thresholds. A regression test requires identical accepted / rejected / deduplicated counts against the legacy code on all three synthetic tenants.
 - **Contract-driven datasets**: with `ATLAS_USE_CONTRACTS=1`, an approved contract adds `try_cast` typing (a bad value never crashes the run; it is quarantined as `CAST_FAILED:<col>`) and observe-mode rules, and defines everything for datasets that have no pack. Where a pack also covers the dataset, the pack wins on what it states. The contract hash is part of the transformation version, so a new contract re-runs the dataset.
 - **Observe-mode rules** are counted (`soft_rule_counts`) but never reject rows.
 - **Ordering and blast radius**: datasets run parents-first from the foreign-key graph; when a dataset fails only its children are held.
 - **Quarantine & accounting**: invalid rows go to `quarantine/` with `rejection_reason` and `validation_rule_id`; `input_rows = accepted_rows + rejected_rows` and `cleaned_rows = accepted_rows - deduplicated_rows`.
 - **Safe publishing**: staged and verified Parquet with `_manifest.json`; unchanged `(input checksums, schema version, transformation version)` is skipped unless `--force`.
-- `ATLAS_SILVER_ENGINE=legacy` restores the original hand-written transformations.
+- **No pack by default.** A dataset's name carries no built-in behaviour: a dataset called `orders` is processed from its approved contract (or generic standardization if it has none), exactly like any other. Set `ATLAS_DOMAIN_PACK` to a pack name (looked up in `transform/silver/packs/`) or a YAML path to add that pack's rules; an unreadable value fails the run instead of silently falling back.
+- `ATLAS_SILVER_ENGINE=legacy` restores the original hand-written, name-keyed transformations (kept only for regression comparison).
 
 ```text
 silver/tenant_id=tenant_001/dataset=orders/part-<token>-00000.parquet, _manifest.json
@@ -230,7 +231,7 @@ atlas-data-platform/
 │   ├── config.py, pipeline.py, quality.py, reader.py, writer.py
 │   ├── schema_registry.py, schema_resolver.py
 │   ├── engine/                # spec, compiler, contract_spec, ordering
-│   ├── packs/ecommerce.yaml   # domain pack
+│   ├── packs/                 # named domain packs (none ship by default)
 │   └── transformations/       # legacy per-dataset code (kept for ATLAS_SILVER_ENGINE=legacy and regression)
 ├── serving/
 │   ├── ddl.py                 # ClickHouse DDL, rollups, join views, grants
@@ -286,7 +287,8 @@ Optional settings:
 | `ATLAS_LANDING_DIR` | `data/landing` | Landing zone root (`<root>/tenant_id=<id>/<file>`) |
 | `ATLAS_MAX_FILE_MB`, `ATLAS_MAX_COLUMNS`, `ATLAS_MAX_ROWS` | 1024 / 2000 / 100000000 | File gate limits |
 | `ATLAS_PROFILE` | `1` | `0` skips profiling at ingestion |
-| `ATLAS_SILVER_ENGINE` | `engine` | `legacy` uses the original transformations |
+| `ATLAS_DOMAIN_PACK` | *(empty)* | Optional domain pack: a name in `transform/silver/packs/` or a YAML path. Empty/`none` = no pack |
+| `ATLAS_SILVER_ENGINE` | `engine` | `legacy` uses the original name-keyed transformations |
 | `ATLAS_USE_CONTRACTS` | `0` | `1` makes Silver use approved contracts |
 | `ATLAS_CREATE_PII_USER` | `0` | `1` also creates a PII-capable ClickHouse user per tenant |
 

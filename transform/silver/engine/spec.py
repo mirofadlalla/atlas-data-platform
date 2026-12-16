@@ -11,10 +11,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import os
+
 import yaml
 
-PACKS_DIR = Path(__file__).resolve().parents[1] / "packs"
-DEFAULT_PACK = "ecommerce"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PACKS_DIR = Path(__file__).resolve().parents[1] / "packs"   # named packs; none ship by default
+PACK_ENV_VAR = "ATLAS_DOMAIN_PACK"
 
 RULE_TYPES = {
     "required", "min_value", "value_range", "allowed_values", "pattern",
@@ -72,9 +75,36 @@ def _rule_from_dict(raw: Dict[str, Any]) -> RuleSpec:
     return RuleSpec(rule_id, rtype, column, reason, severity, mode, raw)
 
 
-def load_pack(name: str = DEFAULT_PACK, packs_dir: Optional[Path] = None) -> Dict[str, DatasetSpec]:
+def resolve_pack_path(source: str, packs_dir: Optional[Path] = None) -> Path:
+    """A pack is a YAML file: given as a path (absolute, or relative to the cwd or the project
+    root) or as a bare name looked up in ``packs_dir`` (default ``transform/silver/packs``)."""
+    looks_like_path = any(sep in source for sep in ("/", "\\")) or source.lower().endswith((".yaml", ".yml"))
+    if not looks_like_path:
+        path = (packs_dir or PACKS_DIR) / f"{source}.yaml"
+        if not path.is_file():
+            raise FileNotFoundError(f"Domain pack '{source}' not found at {path}")
+        return path
+    candidate = Path(source)
+    options = [candidate] if candidate.is_absolute() else [Path.cwd() / candidate, PROJECT_ROOT / candidate]
+    for option in options:
+        if option.is_file():
+            return option
+    raise FileNotFoundError(f"Domain pack file not found: {source} (tried {', '.join(str(o) for o in options)})")
+
+
+def domain_pack_from_env() -> Dict[str, DatasetSpec]:
+    """Packs are opt-in: ``ATLAS_DOMAIN_PACK`` is empty/``none`` by default, so no dataset name
+    carries built-in behaviour. A value that cannot be loaded is an error, never a silent default."""
+    value = os.getenv(PACK_ENV_VAR, "").strip()
+    if not value or value.lower() == "none":
+        return {}
+    return load_pack(value)
+
+
+def load_pack(source: str, packs_dir: Optional[Path] = None) -> Dict[str, DatasetSpec]:
     """Load a domain pack YAML into ``{dataset: DatasetSpec}``."""
-    path = (packs_dir or PACKS_DIR) / f"{name}.yaml"
+    name = Path(source).stem
+    path = resolve_pack_path(source, packs_dir)
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     specs: Dict[str, DatasetSpec] = {}
     for dataset, body in doc["datasets"].items():

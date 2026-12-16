@@ -52,8 +52,13 @@ def apply_dataset_transformation(
     processing_timestamp: Optional[str] = None,
     spec=None,
     contract: Optional[Dict[str, Any]] = None,
+    legacy: bool = False,
 ) -> QualityEvaluationResult:
-    """Run the declarative engine when a spec exists, else the legacy per-dataset code or generic standardization."""
+    """Run the declarative engine when a spec exists; otherwise generic standardization.
+
+    The hand-written per-dataset code below is chosen *by dataset name*, so it only runs when
+    ``legacy=True`` (ATLAS_SILVER_ENGINE=legacy). Otherwise a dataset called ``orders`` is not
+    special: its behaviour comes from its contract or an explicitly enabled domain pack."""
     refs = reference_dfs or {}
     if spec is not None:
         from transform.silver.engine.compiler import transform_with_spec
@@ -67,6 +72,15 @@ def apply_dataset_transformation(
             schema_version=schema_version,
             refs=refs,
             contract=contract,
+            processing_timestamp=processing_timestamp,
+        )
+    if not legacy:
+        return transform_generic_dataset(
+            df=df,
+            dataset=dataset,
+            ingestion_run_id=ingestion_run_id,
+            transformation_version=transformation_version,
+            schema_version=schema_version,
             processing_timestamp=processing_timestamp,
         )
     if dataset == "customers":

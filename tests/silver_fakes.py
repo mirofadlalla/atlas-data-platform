@@ -185,6 +185,16 @@ class InMemorySilverMetadataRepository:
         )
 
 
+ECOMMERCE_PACK_PATH = Path(__file__).resolve().parent.parent / "examples" / "ecommerce" / "packs" / "ecommerce.yaml"
+
+
+def ecommerce_pack():
+    """The optional e-commerce domain pack. Tests that exercise its rules must enable it explicitly."""
+    from transform.silver.engine.spec import load_pack
+
+    return load_pack(str(ECOMMERCE_PACK_PATH))
+
+
 class BaseSilverTestCase(unittest.TestCase):
     """Base fixture providing SparkSession, temp S3 double, and manifest doubles."""
 

@@ -17,7 +17,7 @@ from transform.silver.engine import (
     DatasetSpec,
     execution_order,
     failed_parents,
-    load_pack,
+    domain_pack_from_env,
     spec_from_contract,
 )
 from transform.silver.reader import BronzeReader, verify_dataframe_tenant_isolation
@@ -119,18 +119,24 @@ class SilverPipeline:
         spark: Optional[SparkSession] = None,
         rule_specs: Optional[Dict[str, DatasetSpec]] = None,
         contract_provider=None,
+        legacy_transformations: Optional[bool] = None,
     ):
-        """``rule_specs``: domain-pack specs by dataset (default: the e-commerce pack; set
-        ATLAS_SILVER_ENGINE=legacy to use the original hand-written transformations).
+        """``rule_specs``: domain-pack specs by dataset. Packs are opt-in: by default none is
+        loaded; set ATLAS_DOMAIN_PACK to a pack name or YAML path to enable one.
+        ``legacy_transformations``: run the original hand-written, name-keyed transformations
+        (default: ATLAS_SILVER_ENGINE=legacy).
         ``contract_provider``: optional ``(tenant_id, dataset) -> approved contract dict | None``;
         a contract adds typing and learned rules, and defines rules for datasets with no pack."""
         self.config = config or SilverConfig.from_env()
+        if legacy_transformations is None:
+            legacy_transformations = os.getenv("ATLAS_SILVER_ENGINE", "engine").lower() == "legacy"
+        self.legacy_transformations = legacy_transformations
         if rule_specs is not None:
             self.pack_specs = rule_specs
-        elif os.getenv("ATLAS_SILVER_ENGINE", "engine").lower() == "legacy":
+        elif self.legacy_transformations:
             self.pack_specs = {}
         else:
-            self.pack_specs = load_pack()
+            self.pack_specs = domain_pack_from_env()
         self.contract_provider = contract_provider
         self._spec_cache: Dict[Tuple[str, str], Tuple[Optional[DatasetSpec], Optional[Dict[str, Any]]]] = {}
         val_cfg = self.config.to_validation_config()
@@ -219,7 +225,8 @@ class SilverPipeline:
                         records = tenant_datasets[dataset]
                         blocked_by = failed_parents(dataset, tenant_specs, failed_datasets)
                         legacy_block = (
-                            tenant_failed
+                            self.legacy_transformations
+                            and tenant_failed
                             and dataset not in tenant_specs
                             and dataset in {"orders", "order_items", "returns"}
                         )
@@ -472,6 +479,7 @@ class SilverPipeline:
             reference_dfs=tenant_refs,
             spec=spec,
             contract=contract_doc,
+            legacy=self.legacy_transformations,
         )
 
         if result.input_rows != result.accepted_rows + result.rejected_rows:
