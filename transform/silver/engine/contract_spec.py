@@ -75,4 +75,5 @@ def spec_from_contract(contract: Dict[str, Any], pack_spec: Optional[DatasetSpec
         uppercase_cols=pack_spec.uppercase_cols,
         tie_breakers=pack_spec.tie_breakers,
         pack=pack_spec.pack,
+        columns=pack_spec.columns,
     )

@@ -46,7 +46,8 @@ def main(
     )
 
     contract_provider = None
-    if os.getenv("ATLAS_USE_CONTRACTS", "0") == "1":
+    use_contracts = os.getenv("ATLAS_USE_CONTRACTS", "0") == "1"
+    if use_contracts:
         # Approved dataset contracts add typing and learned rules, and define rules for datasets with no pack.
         from init_metadata import get_approved_contract
 
@@ -54,7 +55,12 @@ def main(
             row = get_approved_contract(tenant, dataset)
             return row["contract"] if row else None
 
-    pipeline = SilverPipeline(config=config, manifest_repo=repo, contract_provider=contract_provider)
+    pipeline = SilverPipeline(
+        config=config,
+        manifest_repo=repo,
+        contract_provider=contract_provider,
+        require_contract=use_contracts,  # contract mode: an undefined dataset is skipped, not guessed
+    )
     result_payload = {}
 
     if mode in {"transform", "all"}:

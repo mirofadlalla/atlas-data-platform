@@ -1,18 +1,24 @@
 """Physical-to-Canonical schema resolution and explicit casting for Silver."""
 
+import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
+    BooleanType,
     DataType,
     DateType,
     DecimalType,
+    DoubleType,
+    IntegerType,
     LongType,
     StringType,
     TimestampType,
 )
+
+from transform.silver.engine.spec import ColumnSpec
 
 from transform.silver.schema_registry import (
     SchemaEvolutionReport,
@@ -52,69 +58,55 @@ class CanonicalDatasetContract:
         return [col.name for col in self.columns if col.required]
 
 
-CANONICAL_CONTRACTS: Dict[str, CanonicalDatasetContract] = {
-    "customers": CanonicalDatasetContract(
-        dataset="customers",
-        columns=(
-            CanonicalColumn("customer_id", StringType(), required=True),
-            CanonicalColumn("first_name", StringType(), required=False, allow_missing_as_null=True),
-            CanonicalColumn("last_name", StringType(), required=False, allow_missing_as_null=True),
-            CanonicalColumn("email", StringType(), required=False, allow_missing_as_null=True),
-            CanonicalColumn("country", StringType(), required=False, allow_missing_as_null=True),
-            CanonicalColumn("created_at", DateType(), required=False, allow_missing_as_null=True),
-        ),
-    ),
-    "products": CanonicalDatasetContract(
-        dataset="products",
-        columns=(
-            CanonicalColumn("product_id", StringType(), required=True),
-            CanonicalColumn("product_name", StringType(), required=True),
-            CanonicalColumn("category", StringType(), required=False, allow_missing_as_null=True),
-            CanonicalColumn("unit_price", DecimalType(18, 2), required=True),
-        ),
-    ),
-    "orders": CanonicalDatasetContract(
-        dataset="orders",
-        columns=(
-            CanonicalColumn("order_id", StringType(), required=True),
-            CanonicalColumn("customer_id", StringType(), required=True),
-            CanonicalColumn("order_date", DateType(), required=True),
-            CanonicalColumn("status", StringType(), required=True),
-            CanonicalColumn("total_amount", DecimalType(18, 2), required=True),
-            CanonicalColumn("currency", StringType(), required=False, allow_missing_as_null=True),
-            CanonicalColumn("sales_channel", StringType(), required=False, allow_missing_as_null=True),
-            CanonicalColumn("source_updated_at", DateType(), required=False, allow_missing_as_null=True),
-        ),
-    ),
-    "order_items": CanonicalDatasetContract(
-        dataset="order_items",
-        columns=(
-            CanonicalColumn("order_item_id", StringType(), required=True),
-            CanonicalColumn("order_id", StringType(), required=True),
-            CanonicalColumn("product_id", StringType(), required=True),
-            CanonicalColumn("quantity", LongType(), required=True),
-            CanonicalColumn("unit_price", DecimalType(18, 2), required=True),
-            CanonicalColumn("subtotal", DecimalType(18, 2), required=True),
-        ),
-    ),
-    "returns": CanonicalDatasetContract(
-        dataset="returns",
-        columns=(
-            CanonicalColumn("return_id", StringType(), required=True),
-            CanonicalColumn("order_item_id", StringType(), required=True),
-            CanonicalColumn("return_date", DateType(), required=True),
-            CanonicalColumn("refund_amount", DecimalType(18, 2), required=True),
-            CanonicalColumn("reason", StringType(), required=False, allow_missing_as_null=True),
-        ),
-    ),
+_SIMPLE_TYPES: Dict[str, DataType] = {
+    "STRING": StringType(),
+    "VARCHAR": StringType(),
+    "DATE": DateType(),
+    "TIMESTAMP": TimestampType(),
+    "BIGINT": LongType(),
+    "LONG": LongType(),
+    "INTEGER": IntegerType(),
+    "INT": IntegerType(),
+    "DOUBLE": DoubleType(),
+    "BOOLEAN": BooleanType(),
 }
+_DECIMAL = re.compile(r"^DECIMAL\((\d+),\s*(\d+)\)$")
 
 
-def get_canonical_contract(dataset: str) -> CanonicalDatasetContract:
-    """Return canonical contract for dataset, or a generic pass-through contract."""
-    return CANONICAL_CONTRACTS.get(
-        dataset,
-        CanonicalDatasetContract(dataset=dataset, columns=(), allow_unknown_columns=True),
+def parse_sql_type(type_name: str) -> DataType:
+    """Spark type for a SQL type name such as ``DECIMAL(18,2)``; unknown names are an error."""
+    name = type_name.strip().upper()
+    if name in _SIMPLE_TYPES:
+        return _SIMPLE_TYPES[name]
+    match = _DECIMAL.match(name)
+    if match:
+        return DecimalType(int(match.group(1)), int(match.group(2)))
+    raise SchemaResolutionError(f"Unsupported column type '{type_name}' in a schema declaration")
+
+
+def passthrough_contract(dataset: str) -> CanonicalDatasetContract:
+    """No imposed schema: nothing is required, renamed or cast, and every column is preserved.
+
+    This is what a dataset gets unless an approved contract or an opted-in pack says more. A
+    dataset's *name* never selects a schema.
+    """
+    return CanonicalDatasetContract(dataset=dataset, columns=(), allow_unknown_columns=True)
+
+
+def canonical_contract_from_columns(dataset: str, columns: Sequence[ColumnSpec]) -> CanonicalDatasetContract:
+    """Typed schema declared by a domain pack (``DatasetSpec.columns``)."""
+    return CanonicalDatasetContract(
+        dataset=dataset,
+        columns=tuple(
+            CanonicalColumn(
+                name=c.name,
+                data_type=parse_sql_type(c.type),
+                required=c.required,
+                allow_missing_as_null=c.allow_missing_as_null,
+            )
+            for c in columns
+        ),
+        allow_unknown_columns=True,
     )
 
 
@@ -146,7 +138,7 @@ def resolve_to_canonical_schema(
             f"{evolution_report.error_message}"
         )
 
-    active_contract = contract or get_canonical_contract(dataset)
+    active_contract = contract or passthrough_contract(dataset)
     physical_fields = {f.name: f for f in df.schema.fields}
 
     # Ensure required Bronze lineage columns exist

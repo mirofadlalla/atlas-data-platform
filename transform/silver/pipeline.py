@@ -27,7 +27,8 @@ from transform.silver.schema_registry import (
     extract_physical_schema,
 )
 from transform.silver.schema_resolver import (
-    get_canonical_contract,
+    canonical_contract_from_columns,
+    passthrough_contract,
     resolve_to_canonical_schema,
 )
 from transform.silver.transformations import (
@@ -120,17 +121,21 @@ class SilverPipeline:
         rule_specs: Optional[Dict[str, DatasetSpec]] = None,
         contract_provider=None,
         legacy_transformations: Optional[bool] = None,
+        require_contract: bool = False,
     ):
         """``rule_specs``: domain-pack specs by dataset. Packs are opt-in: by default none is
         loaded; set ATLAS_DOMAIN_PACK to a pack name or YAML path to enable one.
         ``legacy_transformations``: run the original hand-written, name-keyed transformations
         (default: ATLAS_SILVER_ENGINE=legacy).
         ``contract_provider``: optional ``(tenant_id, dataset) -> approved contract dict | None``;
-        a contract adds typing and learned rules, and defines rules for datasets with no pack."""
+        a contract adds typing and learned rules, and defines rules for datasets with no pack.
+        ``require_contract``: a dataset with neither an approved contract nor a pack is not processed
+        (reported as SKIPPED_NO_CONTRACT) instead of getting generic standardization."""
         self.config = config or SilverConfig.from_env()
         if legacy_transformations is None:
             legacy_transformations = os.getenv("ATLAS_SILVER_ENGINE", "engine").lower() == "legacy"
         self.legacy_transformations = legacy_transformations
+        self.require_contract = require_contract
         if rule_specs is not None:
             self.pack_specs = rule_specs
         elif self.legacy_transformations:
@@ -223,6 +228,21 @@ class SilverPipeline:
 
                     for dataset in execution_order(list(tenant_datasets.keys()), tenant_specs):
                         records = tenant_datasets[dataset]
+                        if self.require_contract and not self.legacy_transformations and dataset not in tenant_specs:
+                            # No approved contract and no pack: nothing defines this dataset's schema or rules.
+                            # (Not recorded as a Silver output row: the DB only allows SUCCESS/SKIPPED/FAILED.)
+                            summaries.append(
+                                SilverDatasetSummary(
+                                    tenant_id=tenant_id,
+                                    dataset=dataset,
+                                    status="SKIPPED_NO_CONTRACT",
+                                    error_message=(
+                                        f"No approved contract for '{tenant_id}/{dataset}' and no domain pack "
+                                        "defines it; approve its contract to process it."
+                                    ),
+                                )
+                            )
+                            continue
                         blocked_by = failed_parents(dataset, tenant_specs, failed_datasets)
                         legacy_block = (
                             self.legacy_transformations
@@ -328,16 +348,25 @@ class SilverPipeline:
 
         failures = [s for s in summaries if s.status == "FAILED"]
         successes = [s for s in summaries if s.status in {"SUCCESS", "SKIPPED"}]
+        no_contract = [s for s in summaries if s.status == "SKIPPED_NO_CONTRACT"]
         if failures and successes:
             run_status = "PARTIAL_FAILURE"
         elif failures:
             run_status = "FAILED"
+        elif no_contract and not successes:
+            run_status = "FAILED"   # nothing was processed: surface it instead of an empty "success"
         else:
             run_status = "SUCCESS"
 
-        error_summary = (
-            f"{len(failures)} dataset(s) failed during Silver processing" if failures else None
-        )
+        if failures:
+            error_summary = f"{len(failures)} dataset(s) failed during Silver processing"
+        elif run_status == "FAILED":
+            error_summary = (
+                f"{len(no_contract)} dataset(s) have no approved contract and no domain pack; "
+                "approve their contracts to process them"
+            )
+        else:
+            error_summary = None
         finished_at = datetime.now(timezone.utc).isoformat()
         report = SilverRunReport(
             silver_run_id=silver_run_id,
@@ -455,7 +484,13 @@ class SilverPipeline:
             temp_root=temp_root / "bronze_stage",
         )
         physical_cols = extract_physical_schema(bronze_df)
-        contract = get_canonical_contract(dataset)
+        # The schema comes from an opted-in pack's typed columns; otherwise nothing is imposed here
+        # (an approved contract is applied by the engine with safe casts that quarantine bad values).
+        contract = (
+            canonical_contract_from_columns(dataset, spec.columns)
+            if spec is not None and spec.columns
+            else passthrough_contract(dataset)
+        )
         evolution_report = self.schema_registry.reconcile_schema(
             tenant_id=tenant_id,
             dataset=dataset,

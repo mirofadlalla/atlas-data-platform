@@ -41,6 +41,16 @@ class RuleSpec:
 
 
 @dataclass(frozen=True)
+class ColumnSpec:
+    """A typed column a pack declares for a dataset (SQL type name, e.g. ``DECIMAL(18,2)``)."""
+
+    name: str
+    type: str
+    required: bool = True
+    allow_missing_as_null: bool = False
+
+
+@dataclass(frozen=True)
 class DatasetSpec:
     name: str
     key_columns: Tuple[str, ...] = ()
@@ -49,6 +59,7 @@ class DatasetSpec:
     uppercase_cols: Tuple[str, ...] = ()
     tie_breakers: Tuple[str, ...] = ()
     pack: Optional[str] = None
+    columns: Tuple[ColumnSpec, ...] = ()   # typed schema declared by a pack; empty = no typing imposed
 
     @property
     def parents(self) -> List[str]:
@@ -60,6 +71,16 @@ class DatasetSpec:
                 if parent and parent not in seen:
                     seen.append(parent)
         return seen
+
+
+def _column_from_dict(raw: Dict[str, Any]) -> ColumnSpec:
+    optional = bool(raw.get("optional", False))
+    return ColumnSpec(
+        name=raw["name"],
+        type=str(raw["type"]).upper(),
+        required=not optional,
+        allow_missing_as_null=optional,
+    )
 
 
 def _rule_from_dict(raw: Dict[str, Any]) -> RuleSpec:
@@ -116,5 +137,6 @@ def load_pack(source: str, packs_dir: Optional[Path] = None) -> Dict[str, Datase
             uppercase_cols=tuple(body.get("uppercase", [])),
             tie_breakers=tuple(body.get("tie_breakers", [])),
             pack=doc.get("pack", name),
+            columns=tuple(_column_from_dict(c) for c in body.get("columns", [])),
         )
     return specs

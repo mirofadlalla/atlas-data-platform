@@ -1,11 +1,19 @@
 # E-commerce domain pack: the five hardcoded Silver transformations as data.
 # Rule ids, reasons, order and thresholds match the original Python exactly,
 # so counts on the synthetic tenants stay identical. Every part can be overridden.
+# `columns` is the typed schema this pack imposes (optional: true = may be absent, filled with NULL).
 pack: ecommerce
 version: 1
 
 datasets:
   customers:
+    columns:
+      - {name: customer_id, type: "STRING"}
+      - {name: first_name, type: "STRING", optional: true}
+      - {name: last_name, type: "STRING", optional: true}
+      - {name: email, type: "STRING", optional: true}
+      - {name: country, type: "STRING", optional: true}
+      - {name: created_at, type: "DATE", optional: true}
     key: [customer_id]
     lowercase: [email]
     tie_breakers: [created_at]
@@ -16,6 +24,11 @@ datasets:
          regex: '^[^@\s]+@[^@\s]+\.[^@\s]+$', reason: "email format is invalid"}
 
   products:
+    columns:
+      - {name: product_id, type: "STRING"}
+      - {name: product_name, type: "STRING"}
+      - {name: category, type: "STRING", optional: true}
+      - {name: unit_price, type: "DECIMAL(18,2)"}
     key: [product_id]
     rules:
       - {id: PROD_NULL_ID, type: required, column: product_id,
@@ -26,6 +39,15 @@ datasets:
          reason: "unit_price must be non-null and greater than 0"}
 
   orders:
+    columns:
+      - {name: order_id, type: "STRING"}
+      - {name: customer_id, type: "STRING"}
+      - {name: order_date, type: "DATE"}
+      - {name: status, type: "STRING"}
+      - {name: total_amount, type: "DECIMAL(18,2)"}
+      - {name: currency, type: "STRING", optional: true}
+      - {name: sales_channel, type: "STRING", optional: true}
+      - {name: source_updated_at, type: "DATE", optional: true}
     key: [order_id]
     lowercase: [status, sales_channel]
     uppercase: [currency]
@@ -47,6 +69,13 @@ datasets:
          reason: "customer_id does not exist in tenant Silver customers"}
 
   order_items:
+    columns:
+      - {name: order_item_id, type: "STRING"}
+      - {name: order_id, type: "STRING"}
+      - {name: product_id, type: "STRING"}
+      - {name: quantity, type: "BIGINT"}
+      - {name: unit_price, type: "DECIMAL(18,2)"}
+      - {name: subtotal, type: "DECIMAL(18,2)"}
     key: [order_item_id]
     rules:
       - {id: ITEM_NULL_ID, type: required, column: order_item_id,
@@ -69,6 +98,12 @@ datasets:
          reason: "product_id does not exist in tenant Silver products"}
 
   returns:
+    columns:
+      - {name: return_id, type: "STRING"}
+      - {name: order_item_id, type: "STRING"}
+      - {name: return_date, type: "DATE"}
+      - {name: refund_amount, type: "DECIMAL(18,2)"}
+      - {name: reason, type: "STRING", optional: true}
     key: [return_id]
     lowercase: [reason]
     tie_breakers: [return_date]

@@ -157,7 +157,7 @@ python3 scripts/resolve_contracts.py --tenant tenant_001 --approve-all --by omar
 ### 9. Silver Data Layer (PySpark, `transform/silver/`)
 
 - **Bronze gate**: processes only runs whose Bronze validation `PASSED`.
-- **Physical vs canonical schema**: reconciles Bronze schemas against `dataset_schemas`; text Bronze is cast to canonical types (`VARCHAR` to `DATE`, `BIGINT`, `DECIMAL`), allowed missing optional columns become `NULL`, required-column loss and incompatible changes are rejected, additive columns are preserved.
+- **Physical vs canonical schema**: reconciles Bronze schemas against `dataset_schemas`. There is no built-in schema table: a typed schema is imposed only by an opted-in domain pack (`columns:` in the pack YAML: text Bronze is cast to the declared types, optional missing columns become `NULL`, required-column loss and incompatible changes are rejected). Everything else passes through unchanged and is typed by its approved contract with safe casts. Additive columns are always preserved.
 - **Generic engine** (`transform/silver/engine/`): declarative rule specs are compiled into the shared quality / quarantine / deduplication code. Rule types: `required`, `min_value`, `value_range`, `allowed_values`, `pattern`, `foreign_key`, `cast_failed`, `date_plausible`.
 - **Domain pack** (opt-in; the e-commerce demo is `examples/ecommerce/packs/ecommerce.yaml`, enabled with `ATLAS_DOMAIN_PACK`): the five original transformations expressed as data, with the same rule IDs, reasons and thresholds. A regression test requires identical accepted / rejected / deduplicated counts against the legacy code on all three synthetic tenants.
 - **Contract-driven datasets**: with `ATLAS_USE_CONTRACTS=1`, an approved contract adds `try_cast` typing (a bad value never crashes the run; it is quarantined as `CAST_FAILED:<col>`) and observe-mode rules, and defines everything for datasets that have no pack. Where a pack also covers the dataset, the pack wins on what it states. The contract hash is part of the transformation version, so a new contract re-runs the dataset.
@@ -289,7 +289,7 @@ Optional settings:
 | `ATLAS_PROFILE` | `1` | `0` skips profiling at ingestion |
 | `ATLAS_DOMAIN_PACK` | *(empty)* | Optional domain pack: a name in `transform/silver/packs/` or a YAML path. Empty/`none` = no pack |
 | `ATLAS_SILVER_ENGINE` | `engine` | `legacy` uses the original name-keyed transformations |
-| `ATLAS_USE_CONTRACTS` | `0` | `1` makes Silver use approved contracts |
+| `ATLAS_USE_CONTRACTS` | `0` | `1` makes Silver use approved contracts **and skip** any dataset that has neither an approved contract nor a pack (`SKIPPED_NO_CONTRACT` in the run report; the run fails if nothing could be processed) |
 | `ATLAS_CREATE_PII_USER` | `0` | `1` also creates a PII-capable ClickHouse user per tenant |
 
 ### Start Infrastructure

@@ -12,7 +12,7 @@ for p in (str(PROJECT_ROOT), str(TESTS_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from silver_fakes import BaseSilverTestCase  # noqa: E402
+from silver_fakes import BaseSilverTestCase, ecommerce_canonical  # noqa: E402
 from transform.silver.schema_registry import SchemaEvolutionReport  # noqa: E402
 from transform.silver.schema_resolver import resolve_to_canonical_schema  # noqa: E402
 from transform.silver.transformations.order_items import transform_order_items  # noqa: E402
@@ -39,6 +39,7 @@ class TestSilverOrderItems(BaseSilverTestCase):
             df=raw_df,
             dataset="order_items",
             evolution_report=SchemaEvolutionReport("UNCHANGED", 1, "h", []),
+            contract=ecommerce_canonical("order_items"),
         )
         res = transform_order_items(
             df=resolved.df,

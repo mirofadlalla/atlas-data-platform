@@ -11,7 +11,7 @@ for p in (str(PROJECT_ROOT), str(TESTS_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from silver_fakes import BaseSilverTestCase  # noqa: E402
+from silver_fakes import BaseSilverTestCase, ecommerce_canonical  # noqa: E402
 from transform.silver.pipeline import SilverPipeline, SilverPipelineError  # noqa: E402
 from transform.silver.schema_registry import (  # noqa: E402
     SilverSchemaRegistry,
@@ -19,7 +19,6 @@ from transform.silver.schema_registry import (  # noqa: E402
 )
 from transform.silver.schema_resolver import (  # noqa: E402
     SchemaResolutionError,
-    get_canonical_contract,
     resolve_to_canonical_schema,
 )
 
@@ -40,7 +39,7 @@ class TestSilverSchemaEvolution(BaseSilverTestCase):
             ["order_id", "customer_id", "order_date", "status", "total_amount", "currency", "sales_channel", "source_updated_at", "custom_extra", "tenant_id", "dataset", "source_file", "ingested_at"],
         )
 
-        contract = get_canonical_contract("orders")
+        contract = ecommerce_canonical("orders")
         r1 = registry.reconcile_schema("t1", "orders", extract_physical_schema(df_t1), contract.required_column_names)
         r3 = registry.reconcile_schema("t3", "orders", extract_physical_schema(df_t3), contract.required_column_names)
         self.assertEqual(r1.status, "REGISTERED_NEW")
@@ -72,7 +71,7 @@ class TestSilverSchemaEvolution(BaseSilverTestCase):
             [("O1", "C1", date(2026, 5, 1), "delivered", "t1", "orders", "o.csv", ts)],
             ["order_id", "customer_id", "order_date", "status", "tenant_id", "dataset", "source_file", "ingested_at"],
         )
-        contract = get_canonical_contract("orders")
+        contract = ecommerce_canonical("orders")
         r_req = registry.reconcile_schema("t1", "orders", extract_physical_schema(df_missing_req), contract.required_column_names)
         self.assertEqual(r_req.status, "INCOMPATIBLE")
         with self.assertRaises(SchemaResolutionError):

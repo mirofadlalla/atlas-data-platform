@@ -195,6 +195,13 @@ def ecommerce_pack():
     return load_pack(str(ECOMMERCE_PACK_PATH))
 
 
+def ecommerce_canonical(dataset: str):
+    """The typed schema the e-commerce pack declares for ``dataset`` (what the old built-in table held)."""
+    from transform.silver.schema_resolver import canonical_contract_from_columns
+
+    return canonical_contract_from_columns(dataset, ecommerce_pack()[dataset].columns)
+
+
 class BaseSilverTestCase(unittest.TestCase):
     """Base fixture providing SparkSession, temp S3 double, and manifest doubles."""
 
