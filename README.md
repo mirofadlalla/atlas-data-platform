@@ -54,7 +54,7 @@ flowchart TD
 
 1. **Land.** A file arrives under `<landing>/tenant_id=<id>/`. The gate refuses unsupported, empty, oversized, corrupt or zip-bomb files and says why.
 2. **Bronze.** The file is converted to Parquet **without reinterpreting values**: text formats keep every column as text (leading zeros survive, bad cells survive), Parquet keeps native types. Column names become snake_case; the original names and the sniffed encoding/delimiter are kept in the file metadata.
-3. **Profile.** Every column gets null rate, distinct count, ranges, patterns (email, phone, URL, UUID, currency, country) and an **inferred type** decided from the values (day-first vs month-first dates resolved from the data, leading-zero IDs kept as text).
+3. **Profile.** Every column gets null rate, distinct count, ranges, patterns (email, phone, national id, IBAN, IP, URL, UUID, currency, country) and an **inferred type** decided from the values (day-first vs month-first dates resolved from the data, leading-zero IDs kept as text).
 4. **Classify.** Each column gets a **role** (identifier, amount, quantity, category, status, event date, email, ...) with confidence and the evidence behind it; primary keys and **join relationships are measured on the real data** (value containment), and each table is labelled fact or dimension.
 5. **Contract.** The result becomes a versioned contract per dataset: column types, roles, PII class, keys, deduplication ordering and generated quality rules. Low-risk changes are auto-approved; anything that could change meaning is held for a person.
 6. **Silver.** The generic engine compiles the domain pack and the approved contract into PySpark rules; invalid rows go to quarantine with the rule that rejected them.
@@ -119,7 +119,9 @@ Entrypoint `validate_ingestion(run_id)`: reconciles manifest against S3 (missing
 
 Produces, for every non-lineage column: null rate (blank counts as null), distinct count (exact, approximate on very large files), length range, numeric stats and percentiles, date ranges, pattern shares, top values for low-cardinality columns, and flags (`constant`, `mostly_null`, `leading_zeros`, `pii_hint`, `possible_boolean`, `ambiguous_date`, `comma_decimal`, `unique_key_candidate`).
 
-**Type inference** picks the narrowest type that parses at least 99% of non-null values, so a few bad cells do not change a column's type. PII-looking columns store no top values or samples. The profile also carries the source column mapping and dialect read back from the Parquet metadata.
+**Type inference** picks the narrowest type that parses at least 99% of non-null values, so a few bad cells do not change a column's type. The profile also carries the source column mapping and dialect read back from the Parquet metadata.
+
+**Raw values are default-deny** (`ingestion/profiling/privacy.py`). A profile is stored in Postgres and feeds contracts and the catalog, so it is not allowed to become a second copy of tenant data. There are no `samples` at all. `top_values` are kept only for a column that is categorical (low-cardinality text, or a small integer code/flag), has no personal/contact name hint (token-based, English and Arabic: `first_name`, `email`, `national_id`, `الاسم`, ...), and whose values are single short words matching no detector (email, phone, Egyptian national id, card number via Luhn, IBAN, IP, URL, long digit runs). Every other column keeps statistics only and records why in `values_withheld`. PII-flagged columns and long all-digit identifiers also get no min/max/percentiles. Trade-off: multi-word categories (`United States`, `in progress`) are withheld too, so they get no learned value-set rule. These are heuristics, not a guarantee; a first contract is still reviewed by a person. Profiles stored before this policy are cleaned with `python scripts/scrub_profiles.py [--dry-run] [--report-contracts]`.
 
 ### 7. Classification & Relationships (`ingestion/classification/classifier.py`, `scripts/classify_bronze.py`)
 
@@ -223,6 +225,7 @@ atlas-data-platform/
 ├── ingestion/
 │   ├── ingestors/landing.py   # discovery, file gate, sniffing, raw-faithful conversion
 │   ├── profiling/profiler.py  # column profiles and type inference
+│   ├── profiling/privacy.py   # PII detectors and default-deny value retention
 │   ├── classification/classifier.py   # roles, keys, relationships, table kinds
 │   └── contracts/
 │       ├── builder.py         # contract + generated rules, overrides, rule promotion

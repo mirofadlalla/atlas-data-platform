@@ -3,8 +3,9 @@
 Reads a landed file once with DuckDB and produces a JSON-serialisable profile:
 
 * per column: null rate (blank counts as null), distinct count, length range,
-  numeric / temporal ranges, top values, pattern shares (email, phone, URL,
-  UUID, currency code, country code), and flags;
+  numeric / temporal ranges, pattern shares (email, phone, national id, IBAN, IP,
+  URL, UUID, currency code, country code), flags, and top values *only* for
+  columns that pass the default-deny privacy policy (see ``privacy.py``);
 * the *inferred* type, decided from the values (narrowest type that parses at
   least ``parse_threshold`` of non-null values), with day-first vs month-first
   dates resolved from the data and leading-zero identifiers kept as text;
@@ -24,7 +25,9 @@ from typing import Any, Dict, List, Optional
 
 import duckdb
 
-PROFILE_VERSION = 1
+from ingestion.profiling.privacy import check_values, name_pii_hint, precheck_value_retention
+
+PROFILE_VERSION = 2   # 2: raw values are default-deny (no samples; top values only for safe categorical columns)
 LINEAGE_COLUMNS = ("tenant_id", "dataset", "source_file", "ingested_at")
 
 CURRENCY_CODES = (
@@ -35,11 +38,6 @@ COUNTRY_CODES = (
     "EG SA AE KW QA BH OM JO LB IQ MA TN DZ LY SD TR US GB DE FR IT ES NL BE CH SE NO DK "
     "RU CN JP IN PK CA AU BR MX ZA KR SG NZ IE PT GR PL"
 ).split()
-
-PII_NAME_HINTS = (
-    "email", "e_mail", "phone", "mobile", "tel", "national_id", "ssn", "passport",
-    "iban", "password", "birth", "dob", "address",
-)
 
 # Regexes (RE2). All are written without single quotes so they can sit in SQL literals.
 RE_INT = r"^[+-]?\d+$"
@@ -53,6 +51,11 @@ RE_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 RE_URL = r"^https?://\S+$"
 RE_UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 RE_PHONE = r"^\+?[\d\s\-()]{8,18}$"
+RE_NATIONAL_ID_EG = r"^[23]\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{7}$"
+RE_IBAN = r"^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$"
+RE_IPV4 = r"^(\d{1,3}\.){3}\d{1,3}$"
+LONG_NUMERIC_ID_DIGITS = 12
+PII_PATTERNS = {"email", "phone", "national_id", "iban", "ip_address"}
 
 
 @dataclass(frozen=True)
@@ -119,6 +122,9 @@ def _aggregates(i: int, exact: bool) -> str:
         "second_gt12": second_gt12,
         "email_n": f"count(*) FILTER (WHERE {_rx(v, RE_EMAIL)})",
         "url_n": f"count(*) FILTER (WHERE {_rx(v, RE_URL)})",
+        "natid_n": f"count(*) FILTER (WHERE {_rx(v, RE_NATIONAL_ID_EG)})",
+        "iban_n": f"count(*) FILTER (WHERE {_rx(v, RE_IBAN)})",
+        "ipv4_n": f"count(*) FILTER (WHERE {_rx(v, RE_IPV4)})",
         "uuid_n": f"count(*) FILTER (WHERE {_rx(v, RE_UUID)})",
         "phone_n": (
             f"count(*) FILTER (WHERE {_rx(v, RE_PHONE)} AND "
@@ -161,7 +167,7 @@ def _pass1(con, source_sql: str, columns: List[Dict[str, str]], row_count: int, 
 _STAT_KEYS = {
     "nn", "dist", "len_min", "len_max", "len_avg", "int_n", "lead0_n", "dec_n", "comma_n", "bool_n",
     "iso_n", "ts_n", "slash_n", "first_gt12", "second_gt12", "email_n", "url_n", "uuid_n", "phone_n",
-    "currency_n", "country_n", "frac_max", "int_digits_max",
+    "currency_n", "country_n", "frac_max", "int_digits_max", "natid_n", "iban_n", "ipv4_n",
 }
 
 
@@ -268,14 +274,6 @@ def _top_values(con, base_sql: str, col: str, cfg: ProfileConfig) -> List[Dict[s
     return [{"value": r[0], "count": int(r[1])} for r in rows]
 
 
-def _samples(con, base_sql: str, col: str, cfg: ProfileConfig) -> List[str]:
-    rows = con.execute(
-        f"SELECT DISTINCT substr({col}, 1, {cfg.max_value_chars}) FROM ({base_sql}) "
-        f"WHERE {col} IS NOT NULL ORDER BY 1 LIMIT {cfg.sample_count}"
-    ).fetchall()
-    return [r[0] for r in rows]
-
-
 # --------------------------------------------------------------------------
 # Public API
 # --------------------------------------------------------------------------
@@ -354,14 +352,14 @@ def profile_parquet(
             patterns = {
                 "email": s["email_n"], "phone": s["phone_n"], "url": s["url_n"], "uuid": s["uuid_n"],
                 "currency_code": s["currency_n"], "country_code": s["country_n"],
+                "national_id": s["natid_n"], "iban": s["iban_n"], "ip_address": s["ipv4_n"],
             }
             shares = {k: round(v / nn, 4) for k, v in patterns.items() if nn and v and v / nn >= cfg.pattern_min_share}
             if shares:
                 entry["patterns"] = shares
 
             flags: List[str] = []
-            lowered = name.lower()
-            pii = bool({"email", "phone"} & set(shares)) or any(h in lowered for h in PII_NAME_HINTS)
+            pii = bool(PII_PATTERNS & set(shares)) or name_pii_hint(name) is not None
             if pii:
                 flags.append("pii_hint")
             if nn == 0 or distinct == 1 and nulls == 0:
@@ -377,7 +375,13 @@ def profile_parquet(
             if nn and nulls == 0 and distinct == row_count:
                 flags.append("unique_key_candidate")
 
-            if nn:
+            # A long all-digit column (national ids, card numbers) is an identifier, and its min/max/
+            # percentiles would be individual real values.
+            long_numeric = itype in {"BIGINT", "HUGEINT"} and (s["len_min"] or 0) >= LONG_NUMERIC_ID_DIGITS
+            if long_numeric:
+                flags.append("long_numeric_identifier")
+
+            if nn and not pii and not long_numeric:
                 if itype in {"BIGINT", "DECIMAL", "INTEGER", "DOUBLE", "FLOAT", "HUGEINT", "SMALLINT", "TINYINT"} or itype.startswith("DECIMAL"):
                     numeric = _numeric_detail(con, base_sql, qcol, notes.get("decimal_separator") == ",")
                     if numeric:
@@ -391,14 +395,20 @@ def profile_parquet(
                     if temporal:
                         entry["temporal"] = temporal
 
+            if nn:
                 low_card = distinct <= cfg.top_values_max_distinct and distinct / nn <= cfg.top_values_max_ratio
-                if not pii:
-                    if low_card:
-                        entry["top_values"] = _top_values(con, base_sql, qcol, cfg)
-                    elif itype in {"VARCHAR", "BIGINT", "DECIMAL"}:
-                        # free text can hold anything; never keep samples of it
-                        if (s["len_avg"] or 0) <= 40:
-                            entry["samples"] = _samples(con, base_sql, qcol, cfg)
+                # Default-deny: raw values are read only for columns that pass the privacy policy, and
+                # never stored for the rest (no free-text samples at all: nothing consumes them).
+                withheld = precheck_value_retention(
+                    name=name, inferred_type=itype, distinct=distinct, non_null=nn, flags=flags, low_cardinality=low_card,
+                )
+                if withheld is None:
+                    candidates = _top_values(con, base_sql, qcol, cfg)
+                    withheld = check_values(t["value"] for t in candidates)
+                    if withheld is None:
+                        entry["top_values"] = candidates
+                if withheld is not None:
+                    entry["values_withheld"] = withheld
 
             entry["flags"] = flags
             profiled.append(entry)
@@ -415,6 +425,11 @@ def profile_parquet(
             "parse_threshold": cfg.parse_threshold,
             "exact_distinct_rows": cfg.exact_distinct_rows,
             "top_values_max_distinct": cfg.top_values_max_distinct,
+        },
+        "privacy": {
+            "values": "default_deny",
+            "retained_columns": sum(1 for c in profiled if "top_values" in c),
+            "withheld_columns": sum(1 for c in profiled if "values_withheld" in c),
         },
         "key_candidates": [c["name"] for c in profiled if "unique_key_candidate" in c.get("flags", [])],
         "columns": profiled,
