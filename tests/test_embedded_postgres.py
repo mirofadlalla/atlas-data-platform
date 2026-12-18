@@ -142,5 +142,82 @@ class TestOnRealPostgres(unittest.TestCase):
             self.assertEqual(cur.fetchall(), [("ok", 1), ("rejected", 0)])
 
 
+@unittest.skipUnless(HAS_PGSERVER, "pgserver is not installed")
+class TestScrubProfilesOnRealPostgres(unittest.TestCase):
+    """scripts/scrub_profiles.py against real JSONB rows (the unit tests only cover its pure helpers)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import pgserver
+
+        cls.pg = pgserver.get_server(tempfile.mkdtemp(prefix="pg_scrub_"), cleanup_mode="delete")
+        cls.env = mock.patch.dict(os.environ, {
+            "POSTGRES_HOST": cls.pg.get_uri().split("host=")[1], "POSTGRES_PORT": "5432", "POSTGRES_DB": "postgres",
+            "POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "",
+        })
+        cls.env.start()
+        import init_metadata as im
+        import scrub_profiles
+
+        cls.im, cls.scrub = im, scrub_profiles
+        im.ensure_manifest_table()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.env.stop()
+        cls.pg.cleanup()
+
+    def run_script(self, *args):
+        import contextlib
+        import io
+
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["scrub_profiles.py", *args]), contextlib.redirect_stdout(out):
+            self.assertEqual(self.scrub.main(), 0)
+        return out.getvalue()
+
+    def stored_profile(self, profile_id):
+        with self.im.get_connection() as c, c.cursor() as cur:
+            cur.execute("SELECT profile_json FROM dataset_profiles WHERE id = %s", (profile_id,))
+            return cur.fetchone()[0]
+
+    def test_scrub_rewrites_stored_profiles_and_reports_risky_contracts(self):
+        legacy = {"profile_version": 1, "columns": [
+            {"name": "status", "inferred_type": "VARCHAR", "distinct_count": 2, "flags": [],
+             "top_values": [{"value": "paid", "count": 5}]},
+            {"name": "first_name", "inferred_type": "VARCHAR", "distinct_count": 2, "flags": [],
+             "top_values": [{"value": "Mona", "count": 5}], "samples": ["Mona", "Omar"]},
+        ]}
+        with self.im.get_connection() as c, c.cursor() as cur:
+            cur.execute(
+                "INSERT INTO ingestion_manifest (tenant_id, dataset, source_file, checksum, status) "
+                "VALUES ('acme', 'customers', 'c.csv', 'sum1', 'SUCCESS') RETURNING id")
+            manifest_id = cur.fetchone()[0]
+        self.im.record_profile("acme", "customers", manifest_id, "sum1", 1, 10, 2, json.dumps(legacy))
+        with self.im.get_connection() as c, c.cursor() as cur:
+            cur.execute("SELECT id FROM dataset_profiles WHERE tenant_id = 'acme'")
+            profile_id = cur.fetchone()[0]
+        contract = {"rules": [{"type": "allowed_values", "column": "first_name", "params": {"values": ["Mona"]}}]}
+        version = self.im.insert_contract("acme", "customers", "approved", json.dumps(contract), "h", "{}", "[]")
+        self.assertEqual(version, 1)
+
+        dry = self.run_script("--dry-run")
+        self.assertIn("WOULD SCRUB | acme | customers", dry)
+        self.assertIn("samples", json.dumps(self.stored_profile(profile_id)))   # a dry run changes nothing
+
+        report = self.run_script("--report-contracts")
+        self.assertIn("1 of 1 profile(s) had scrubbing", report)
+        self.assertIn("REVIEW | acme | customers v1 | first_name: pii_name_hint", report)
+
+        stored = self.stored_profile(profile_id)
+        by = {c["name"]: c for c in stored["columns"]}
+        self.assertEqual(by["status"]["top_values"], [{"value": "paid", "count": 5}])
+        self.assertNotIn("top_values", by["first_name"])
+        self.assertNotIn("Mona", json.dumps(stored))
+        self.assertEqual(by["first_name"]["values_withheld"], "pii_name_hint")
+
+        self.assertIn("0 of 1 profile(s) had scrubbing", self.run_script())   # idempotent
+
+
 if __name__ == "__main__":
     unittest.main()

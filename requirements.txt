@@ -7,3 +7,5 @@ openpyxl
 pyyaml
 sqlglot
 clickhouse-connect
+alembic
+sqlalchemy

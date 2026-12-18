@@ -1,0 +1,2164 @@
+{
+ "columns": {
+  "agent_query_audit": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "occurred_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 50,
+    "name": "tool",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 50,
+    "name": "role",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "request_id",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "question",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "sql_text",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "status",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "row_count",
+    "nullable": "YES",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "latency_ms",
+    "nullable": "YES",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "errors",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   }
+  ],
+  "dataset_contracts": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "dataset",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "version",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "status",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 64,
+    "name": "contract_hash",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "contract_json",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "'[]'::jsonb",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "change_summary",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "'[]'::jsonb",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "held_reasons",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "'auto-policy'::character varying",
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "created_by",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "approved_by",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "approved_at",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "created_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "dataset_profiles": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "dataset",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "manifest_id",
+    "nullable": "YES",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 64,
+    "name": "source_checksum",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "profile_version",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "row_count",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "column_count",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "profile_json",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "profiled_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "dataset_schemas": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "dataset",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "schema_version",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 64,
+    "name": "schema_hash",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "columns_json",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "'[]'::jsonb",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "required_columns",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "true",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "is_active",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "boolean"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "created_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "ingestion_manifest": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "dataset",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 255,
+    "name": "source_file",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 64,
+    "name": "checksum",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "row_count",
+    "nullable": "YES",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "s3_key",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "file_size_bytes",
+    "nullable": "YES",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 64,
+    "name": "parquet_checksum",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "status",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "ingested_at",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "created_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "updated_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "error_message",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   }
+  ],
+  "ingestion_run_files": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 128,
+    "name": "run_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "manifest_id",
+    "nullable": "YES",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "dataset",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 255,
+    "name": "source_file",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 64,
+    "name": "checksum",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "outcome",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "error_message",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "recorded_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "ingestion_runs": [
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 128,
+    "name": "run_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 128,
+    "name": "dag_id",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "status",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "expected_file_count",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "started_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "finished_at",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "error_summary",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   }
+  ],
+  "schema_inference_runs": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "version",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "classifier_version",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "inference_json",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "created_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "serving_loads": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "dataset",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "silver_source",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 64,
+    "name": "contract_hash",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "loader_version",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "row_count",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "loaded_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "silver_dataset_outputs": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "silver_run_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "uuid"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "dataset",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "schema_version",
+    "nullable": "YES",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 32,
+    "name": "canonical_version",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 32,
+    "name": "transformation_version",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": "'[]'::jsonb",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "input_checksums",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "silver_s3_prefix",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "quarantine_s3_prefix",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "manifest_s3_key",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "input_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "accepted_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "rejected_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "deduplicated_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "cleaned_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "'{}'::jsonb",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "rule_rejection_counts",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "status",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "error_message",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "published_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "silver_processing_runs": [
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "silver_run_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "uuid"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 128,
+    "name": "ingestion_run_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": "1",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "attempt_number",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 32,
+    "name": "transformation_version",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "status",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "total_input_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "total_accepted_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "total_rejected_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "total_deduplicated_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "total_cleaned_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "'{}'::jsonb",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "summary_json",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "error_message",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "started_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "finished_at",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "tenant_catalogs": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "version",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 64,
+    "name": "fingerprint",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "catalog_json",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "created_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "validation_results": [
+   {
+    "default": null,
+    "generation": "ALWAYS",
+    "identity": "YES",
+    "len": null,
+    "name": "id",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "validation_run_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "uuid"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "manifest_id",
+    "nullable": "YES",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "tenant_id",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 100,
+    "name": "dataset",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "s3_key",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "text"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "status",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "actual_row_count",
+    "nullable": "YES",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "expected_row_count",
+    "nullable": "YES",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 30,
+    "name": "schema_status",
+    "nullable": "YES",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": "'[]'::jsonb",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "failed_checks",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": "now()",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "validated_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ],
+  "validation_runs": [
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "validation_run_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "uuid"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 128,
+    "name": "run_id",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": "1",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "attempt_number",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": 20,
+    "name": "status",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "character varying"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "expected_files",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "actual_files",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "validated_files",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "missing_files_count",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "unexpected_files_count",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "duplicate_registrations_count",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "total_rows",
+    "nullable": "NO",
+    "precision": 64,
+    "scale": 0,
+    "type": "bigint"
+   },
+   {
+    "default": "0",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "failed_checks_count",
+    "nullable": "NO",
+    "precision": 32,
+    "scale": 0,
+    "type": "integer"
+   },
+   {
+    "default": "'{}'::jsonb",
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "summary_json",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "jsonb"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "started_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   },
+   {
+    "default": null,
+    "generation": null,
+    "identity": "NO",
+    "len": null,
+    "name": "finished_at",
+    "nullable": "NO",
+    "precision": null,
+    "scale": null,
+    "type": "timestamp with time zone"
+   }
+  ]
+ },
+ "constraints": {
+  "agent_query_audit": [
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "agent_query_audit_pkey"
+   }
+  ],
+  "dataset_contracts": [
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "dataset_contracts_pkey"
+   },
+   {
+    "definition": "UNIQUE (tenant_id, dataset, version)",
+    "kind": "u",
+    "name": "unique_dataset_contract_version"
+   },
+   {
+    "definition": "CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'proposed'::character varying, 'approved'::character varying, 'deprecated'::character varying])::text[])))",
+    "kind": "c",
+    "name": "valid_contract_status"
+   }
+  ],
+  "dataset_profiles": [
+   {
+    "definition": "FOREIGN KEY (manifest_id) REFERENCES ingestion_manifest(id) ON DELETE CASCADE",
+    "kind": "f",
+    "name": "dataset_profiles_manifest_id_fkey"
+   },
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "dataset_profiles_pkey"
+   },
+   {
+    "definition": "UNIQUE (tenant_id, dataset, source_checksum, profile_version)",
+    "kind": "u",
+    "name": "unique_dataset_profile"
+   }
+  ],
+  "dataset_schemas": [
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "dataset_schemas_pkey"
+   },
+   {
+    "definition": "UNIQUE (tenant_id, dataset, schema_version)",
+    "kind": "u",
+    "name": "unique_dataset_schema_version"
+   }
+  ],
+  "ingestion_manifest": [
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "ingestion_manifest_pkey"
+   },
+   {
+    "definition": "UNIQUE (tenant_id, dataset, checksum)",
+    "kind": "u",
+    "name": "unique_ingestion"
+   },
+   {
+    "definition": "CHECK (((status)::text = ANY ((ARRAY['SUCCESS'::character varying, 'FAILED'::character varying])::text[])))",
+    "kind": "c",
+    "name": "valid_ingestion_status"
+   }
+  ],
+  "ingestion_run_files": [
+   {
+    "definition": "FOREIGN KEY (manifest_id) REFERENCES ingestion_manifest(id)",
+    "kind": "f",
+    "name": "ingestion_run_files_manifest_id_fkey"
+   },
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "ingestion_run_files_pkey"
+   },
+   {
+    "definition": "FOREIGN KEY (run_id) REFERENCES ingestion_runs(run_id) ON DELETE CASCADE",
+    "kind": "f",
+    "name": "ingestion_run_files_run_id_fkey"
+   },
+   {
+    "definition": "UNIQUE (run_id, tenant_id, dataset, checksum)",
+    "kind": "u",
+    "name": "unique_run_file"
+   },
+   {
+    "definition": "CHECK (((outcome)::text = ANY ((ARRAY['SUCCESS'::character varying, 'FAILED'::character varying, 'SKIPPED'::character varying])::text[])))",
+    "kind": "c",
+    "name": "valid_run_file_outcome"
+   }
+  ],
+  "ingestion_runs": [
+   {
+    "definition": "PRIMARY KEY (run_id)",
+    "kind": "p",
+    "name": "ingestion_runs_pkey"
+   },
+   {
+    "definition": "CHECK (((status)::text = ANY ((ARRAY['RUNNING'::character varying, 'SUCCESS'::character varying, 'PARTIAL_FAILURE'::character varying, 'FAILED'::character varying])::text[])))",
+    "kind": "c",
+    "name": "valid_ingestion_run_status"
+   }
+  ],
+  "schema_inference_runs": [
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "schema_inference_runs_pkey"
+   },
+   {
+    "definition": "UNIQUE (tenant_id, version)",
+    "kind": "u",
+    "name": "unique_tenant_inference_version"
+   }
+  ],
+  "serving_loads": [
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "serving_loads_pkey"
+   }
+  ],
+  "silver_dataset_outputs": [
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "silver_dataset_outputs_pkey"
+   },
+   {
+    "definition": "FOREIGN KEY (silver_run_id) REFERENCES silver_processing_runs(silver_run_id) ON DELETE CASCADE",
+    "kind": "f",
+    "name": "silver_dataset_outputs_silver_run_id_fkey"
+   },
+   {
+    "definition": "UNIQUE (silver_run_id, tenant_id, dataset)",
+    "kind": "u",
+    "name": "unique_silver_dataset_output"
+   },
+   {
+    "definition": "CHECK (((status)::text = ANY ((ARRAY['SUCCESS'::character varying, 'SKIPPED'::character varying, 'FAILED'::character varying])::text[])))",
+    "kind": "c",
+    "name": "valid_silver_output_status"
+   }
+  ],
+  "silver_processing_runs": [
+   {
+    "definition": "FOREIGN KEY (ingestion_run_id) REFERENCES ingestion_runs(run_id) ON DELETE CASCADE",
+    "kind": "f",
+    "name": "silver_processing_runs_ingestion_run_id_fkey"
+   },
+   {
+    "definition": "PRIMARY KEY (silver_run_id)",
+    "kind": "p",
+    "name": "silver_processing_runs_pkey"
+   },
+   {
+    "definition": "UNIQUE (ingestion_run_id, attempt_number)",
+    "kind": "u",
+    "name": "unique_silver_attempt"
+   },
+   {
+    "definition": "CHECK (((status)::text = ANY ((ARRAY['RUNNING'::character varying, 'SUCCESS'::character varying, 'PARTIAL_FAILURE'::character varying, 'FAILED'::character varying])::text[])))",
+    "kind": "c",
+    "name": "valid_silver_run_status"
+   }
+  ],
+  "tenant_catalogs": [
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "tenant_catalogs_pkey"
+   },
+   {
+    "definition": "UNIQUE (tenant_id, version)",
+    "kind": "u",
+    "name": "unique_tenant_catalog_version"
+   }
+  ],
+  "validation_results": [
+   {
+    "definition": "CHECK (((status)::text = ANY ((ARRAY['PASSED'::character varying, 'FAILED'::character varying])::text[])))",
+    "kind": "c",
+    "name": "valid_validation_result_status"
+   },
+   {
+    "definition": "FOREIGN KEY (manifest_id) REFERENCES ingestion_manifest(id)",
+    "kind": "f",
+    "name": "validation_results_manifest_id_fkey"
+   },
+   {
+    "definition": "PRIMARY KEY (id)",
+    "kind": "p",
+    "name": "validation_results_pkey"
+   },
+   {
+    "definition": "FOREIGN KEY (validation_run_id) REFERENCES validation_runs(validation_run_id) ON DELETE CASCADE",
+    "kind": "f",
+    "name": "validation_results_validation_run_id_fkey"
+   }
+  ],
+  "validation_runs": [
+   {
+    "definition": "UNIQUE (run_id, attempt_number)",
+    "kind": "u",
+    "name": "unique_validation_attempt"
+   },
+   {
+    "definition": "CHECK (((status)::text = ANY ((ARRAY['PASSED'::character varying, 'FAILED'::character varying])::text[])))",
+    "kind": "c",
+    "name": "valid_validation_run_status"
+   },
+   {
+    "definition": "PRIMARY KEY (validation_run_id)",
+    "kind": "p",
+    "name": "validation_runs_pkey"
+   },
+   {
+    "definition": "FOREIGN KEY (run_id) REFERENCES ingestion_runs(run_id) ON DELETE CASCADE",
+    "kind": "f",
+    "name": "validation_runs_run_id_fkey"
+   }
+  ]
+ },
+ "indexes": {
+  "agent_query_audit": [
+   {
+    "definition": "CREATE UNIQUE INDEX agent_query_audit_pkey ON public.agent_query_audit USING btree (id)",
+    "name": "agent_query_audit_pkey"
+   },
+   {
+    "definition": "CREATE INDEX idx_agent_audit_tenant_time ON public.agent_query_audit USING btree (tenant_id, occurred_at DESC)",
+    "name": "idx_agent_audit_tenant_time"
+   }
+  ],
+  "dataset_contracts": [
+   {
+    "definition": "CREATE UNIQUE INDEX dataset_contracts_pkey ON public.dataset_contracts USING btree (id)",
+    "name": "dataset_contracts_pkey"
+   },
+   {
+    "definition": "CREATE INDEX idx_dataset_contracts_lookup ON public.dataset_contracts USING btree (tenant_id, dataset, version DESC)",
+    "name": "idx_dataset_contracts_lookup"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX one_approved_contract_per_dataset ON public.dataset_contracts USING btree (tenant_id, dataset) WHERE ((status)::text = 'approved'::text)",
+    "name": "one_approved_contract_per_dataset"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_dataset_contract_version ON public.dataset_contracts USING btree (tenant_id, dataset, version)",
+    "name": "unique_dataset_contract_version"
+   }
+  ],
+  "dataset_profiles": [
+   {
+    "definition": "CREATE UNIQUE INDEX dataset_profiles_pkey ON public.dataset_profiles USING btree (id)",
+    "name": "dataset_profiles_pkey"
+   },
+   {
+    "definition": "CREATE INDEX idx_dataset_profiles_latest ON public.dataset_profiles USING btree (tenant_id, dataset, profiled_at DESC)",
+    "name": "idx_dataset_profiles_latest"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_dataset_profile ON public.dataset_profiles USING btree (tenant_id, dataset, source_checksum, profile_version)",
+    "name": "unique_dataset_profile"
+   }
+  ],
+  "dataset_schemas": [
+   {
+    "definition": "CREATE UNIQUE INDEX dataset_schemas_pkey ON public.dataset_schemas USING btree (id)",
+    "name": "dataset_schemas_pkey"
+   },
+   {
+    "definition": "CREATE INDEX idx_dataset_schemas_active ON public.dataset_schemas USING btree (tenant_id, dataset, is_active)",
+    "name": "idx_dataset_schemas_active"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_dataset_schema_version ON public.dataset_schemas USING btree (tenant_id, dataset, schema_version)",
+    "name": "unique_dataset_schema_version"
+   }
+  ],
+  "ingestion_manifest": [
+   {
+    "definition": "CREATE INDEX idx_manifest_s3_key ON public.ingestion_manifest USING btree (s3_key)",
+    "name": "idx_manifest_s3_key"
+   },
+   {
+    "definition": "CREATE INDEX idx_manifest_status ON public.ingestion_manifest USING btree (status)",
+    "name": "idx_manifest_status"
+   },
+   {
+    "definition": "CREATE INDEX idx_manifest_tenant_dataset ON public.ingestion_manifest USING btree (tenant_id, dataset)",
+    "name": "idx_manifest_tenant_dataset"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX ingestion_manifest_pkey ON public.ingestion_manifest USING btree (id)",
+    "name": "ingestion_manifest_pkey"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_ingestion ON public.ingestion_manifest USING btree (tenant_id, dataset, checksum)",
+    "name": "unique_ingestion"
+   }
+  ],
+  "ingestion_run_files": [
+   {
+    "definition": "CREATE INDEX idx_run_files_manifest_id ON public.ingestion_run_files USING btree (manifest_id)",
+    "name": "idx_run_files_manifest_id"
+   },
+   {
+    "definition": "CREATE INDEX idx_run_files_run_id ON public.ingestion_run_files USING btree (run_id)",
+    "name": "idx_run_files_run_id"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX ingestion_run_files_pkey ON public.ingestion_run_files USING btree (id)",
+    "name": "ingestion_run_files_pkey"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_run_file ON public.ingestion_run_files USING btree (run_id, tenant_id, dataset, checksum)",
+    "name": "unique_run_file"
+   }
+  ],
+  "ingestion_runs": [
+   {
+    "definition": "CREATE UNIQUE INDEX ingestion_runs_pkey ON public.ingestion_runs USING btree (run_id)",
+    "name": "ingestion_runs_pkey"
+   }
+  ],
+  "schema_inference_runs": [
+   {
+    "definition": "CREATE UNIQUE INDEX schema_inference_runs_pkey ON public.schema_inference_runs USING btree (id)",
+    "name": "schema_inference_runs_pkey"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_tenant_inference_version ON public.schema_inference_runs USING btree (tenant_id, version)",
+    "name": "unique_tenant_inference_version"
+   }
+  ],
+  "serving_loads": [
+   {
+    "definition": "CREATE INDEX idx_serving_loads_latest ON public.serving_loads USING btree (tenant_id, dataset, loaded_at DESC)",
+    "name": "idx_serving_loads_latest"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX serving_loads_pkey ON public.serving_loads USING btree (id)",
+    "name": "serving_loads_pkey"
+   }
+  ],
+  "silver_dataset_outputs": [
+   {
+    "definition": "CREATE INDEX idx_silver_outputs_tenant_dataset ON public.silver_dataset_outputs USING btree (tenant_id, dataset, status)",
+    "name": "idx_silver_outputs_tenant_dataset"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX silver_dataset_outputs_pkey ON public.silver_dataset_outputs USING btree (id)",
+    "name": "silver_dataset_outputs_pkey"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_silver_dataset_output ON public.silver_dataset_outputs USING btree (silver_run_id, tenant_id, dataset)",
+    "name": "unique_silver_dataset_output"
+   }
+  ],
+  "silver_processing_runs": [
+   {
+    "definition": "CREATE INDEX idx_silver_runs_ingestion_run ON public.silver_processing_runs USING btree (ingestion_run_id)",
+    "name": "idx_silver_runs_ingestion_run"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX silver_processing_runs_pkey ON public.silver_processing_runs USING btree (silver_run_id)",
+    "name": "silver_processing_runs_pkey"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_silver_attempt ON public.silver_processing_runs USING btree (ingestion_run_id, attempt_number)",
+    "name": "unique_silver_attempt"
+   }
+  ],
+  "tenant_catalogs": [
+   {
+    "definition": "CREATE UNIQUE INDEX tenant_catalogs_pkey ON public.tenant_catalogs USING btree (id)",
+    "name": "tenant_catalogs_pkey"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_tenant_catalog_version ON public.tenant_catalogs USING btree (tenant_id, version)",
+    "name": "unique_tenant_catalog_version"
+   }
+  ],
+  "validation_results": [
+   {
+    "definition": "CREATE INDEX idx_validation_results_run_id ON public.validation_results USING btree (validation_run_id)",
+    "name": "idx_validation_results_run_id"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX validation_results_pkey ON public.validation_results USING btree (id)",
+    "name": "validation_results_pkey"
+   }
+  ],
+  "validation_runs": [
+   {
+    "definition": "CREATE INDEX idx_validation_runs_run_id ON public.validation_runs USING btree (run_id)",
+    "name": "idx_validation_runs_run_id"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX unique_validation_attempt ON public.validation_runs USING btree (run_id, attempt_number)",
+    "name": "unique_validation_attempt"
+   },
+   {
+    "definition": "CREATE UNIQUE INDEX validation_runs_pkey ON public.validation_runs USING btree (validation_run_id)",
+    "name": "validation_runs_pkey"
+   }
+  ]
+ }
+}

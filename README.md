@@ -222,6 +222,7 @@ ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate
 ```text
 atlas-data-platform/
 ├── examples/ecommerce/        # OPTIONAL demo: synthetic tenants + seed DAG (never imported by production code)
+├── migrations/                # Alembic migrations of the Postgres metadata schema
 ├── ingestion/
 │   ├── ingestors/landing.py   # discovery, file gate, sniffing, raw-faithful conversion
 │   ├── profiling/profiler.py  # column profiles and type inference
@@ -244,7 +245,7 @@ atlas-data-platform/
 ├── quality/bronze/            # Bronze validation engine
 ├── orchestration/dags/        # Airflow DAGs
 ├── scripts/
-│   ├── ingest_bronze.py, verify_bronze.py, verify_manifest.py, init_metadata.py
+│   ├── ingest_bronze.py, verify_bronze.py, verify_manifest.py, init_metadata.py, migrate_metadata.py
 │   ├── classify_bronze.py, resolve_contracts.py
 │   ├── run_silver.py
 │   ├── load_clickhouse.py, build_catalog.py, evaluate_serving.py, ask_catalog.py
@@ -309,7 +310,7 @@ set -a; source .env; set +a
 
 # put files in data/landing/tenant_id=<id>/  -- or, for the e-commerce demo:
 #   python3 examples/ecommerce/generate_data.py && export ATLAS_LANDING_DIR=examples/ecommerce/landing
-python3 scripts/init_metadata.py                      # create / migrate metadata tables
+python3 scripts/migrate_metadata.py                     # create / migrate metadata tables (Alembic)
 
 python3 scripts/ingest_bronze.py                      # land -> Bronze, profile every column
 python3 scripts/verify_bronze.py --persist            # Bronze validation
@@ -424,3 +425,12 @@ The two riskiest parts have also been run against **real engines** (`tests/test_
 ---
 
 **Atlas Data Platform** — Building the data foundation for Atlas AI.
+
+## Metadata database migrations
+
+The Postgres metadata schema is defined by Alembic migrations in `migrations/versions/`, not by SQL embedded in a script. `ensure_manifest_table()` (called by every pipeline step) runs `upgrade head`, so a normal run keeps the schema current; to run it by hand use `python scripts/migrate_metadata.py` (`--current` shows the revision).
+
+- `0001` is the baseline: the previous `init_metadata.py` DDL, unchanged and `IF NOT EXISTS`, so it works on a new database **and** on one created before Alembic, with no `stamp` step. It cannot be downgraded.
+- Concurrent runs are serialised with a Postgres advisory lock.
+- To add a migration: `alembic revision -m "what changes"` (uses `alembic.ini`), write `upgrade()`/`downgrade()` with `op.*`, and keep a single head (a test fails on branches).
+- `migrations/env.py` picks the driver from the SQLAlchemy version: psycopg 3 with SQLAlchemy 2.x, psycopg2 with 1.4 (what the Airflow image pins). Do not install SQLAlchemy into the Airflow image.
