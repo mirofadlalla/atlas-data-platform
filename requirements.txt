@@ -1,3 +1,4 @@
+# Runtime: the pipeline scripts, the upload API and local Spark. (infra/api/requirements.txt is the API image's own list.)
 pyspark==4.1.0
 duckdb
 boto3
@@ -12,5 +13,3 @@ sqlalchemy
 fastapi
 uvicorn
 PyJWT[crypto]
-httpx
-moto[s3,server]

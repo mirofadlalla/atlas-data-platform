@@ -1,0 +1,9 @@
+# Everything needed to run the test suite.
+-r requirements.txt
+pytest
+httpx
+moto[s3,server]
+chdb
+pgserver
+# tests/test_airflow_dag.py also needs Airflow (see README: Tests):
+#   pip install "apache-airflow==2.10.5" --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.12.txt
