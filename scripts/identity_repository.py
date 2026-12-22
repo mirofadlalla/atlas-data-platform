@@ -78,6 +78,27 @@ def get_or_create_tenant(external_id: str, display_name: Optional[str] = None) -
         return str(cur.fetchone()[0])
 
 
+def _upsert_artifact(
+    cur, tenant_uuid, dataset_id, display_filename, content_checksum, size_bytes, media_type, storage_key, uploaded_by
+) -> Artifact:
+    cur.execute(
+        """
+        INSERT INTO upload_artifacts (
+            tenant_uuid, logical_dataset_id, display_filename, content_checksum,
+            size_bytes, media_type, storage_key, uploaded_by
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (tenant_uuid, logical_dataset_id, content_checksum) DO UPDATE SET
+            size_bytes = COALESCE(upload_artifacts.size_bytes, EXCLUDED.size_bytes),
+            storage_key = COALESCE(upload_artifacts.storage_key, EXCLUDED.storage_key),
+            media_type = COALESCE(upload_artifacts.media_type, EXCLUDED.media_type)
+        RETURNING id, (xmax = 0) AS created
+        """,
+        (str(tenant_uuid), str(dataset_id), display_filename, content_checksum, size_bytes, media_type, storage_key, uploaded_by),
+    )
+    artifact_id, created = cur.fetchone()
+    return Artifact(str(artifact_id), str(tenant_uuid), str(dataset_id), bool(created))
+
+
 def register_upload_artifact(
     tenant_external_id: str,
     dataset: str,
@@ -93,22 +114,40 @@ def register_upload_artifact(
     whatever it is called; the first display name seen is kept."""
     with get_connection() as conn, conn.cursor() as cur:
         tenant_uuid, dataset_id = _ensure_dataset(cur, tenant_external_id, dataset)
-        cur.execute(
-            """
-            INSERT INTO upload_artifacts (
-                tenant_uuid, logical_dataset_id, display_filename, content_checksum,
-                size_bytes, media_type, storage_key, uploaded_by
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (tenant_uuid, logical_dataset_id, content_checksum) DO UPDATE SET
-                size_bytes = COALESCE(upload_artifacts.size_bytes, EXCLUDED.size_bytes),
-                storage_key = COALESCE(upload_artifacts.storage_key, EXCLUDED.storage_key),
-                media_type = COALESCE(upload_artifacts.media_type, EXCLUDED.media_type)
-            RETURNING id, (xmax = 0) AS created
-            """,
-            (tenant_uuid, dataset_id, display_filename, content_checksum, size_bytes, media_type, storage_key, uploaded_by),
+        return _upsert_artifact(
+            cur, tenant_uuid, dataset_id, display_filename, content_checksum, size_bytes, media_type, storage_key, uploaded_by
         )
-        artifact_id, created = cur.fetchone()
-        return Artifact(str(artifact_id), tenant_uuid, dataset_id, bool(created))
+
+
+def ensure_logical_dataset(cur, tenant_uuid: str, name: str) -> str:
+    """Logical dataset id for a tenant that is already known by UUID (the upload API's case)."""
+    cur.execute(
+        """
+        INSERT INTO logical_datasets (tenant_uuid, name) VALUES (%s, %s)
+        ON CONFLICT (tenant_uuid, name) DO UPDATE SET name = EXCLUDED.name
+        RETURNING id
+        """,
+        (str(tenant_uuid), name),
+    )
+    return str(cur.fetchone()[0])
+
+
+def register_artifact_in_transaction(
+    cur,
+    tenant_uuid: str,
+    dataset_id: str,
+    display_filename: str,
+    content_checksum: str,
+    size_bytes: Optional[int],
+    *,
+    media_type: Optional[str] = None,
+    storage_key: Optional[str] = None,
+    uploaded_by: Optional[str] = None,
+) -> Artifact:
+    """Same as :func:`register_upload_artifact`, inside the caller's transaction."""
+    return _upsert_artifact(
+        cur, tenant_uuid, dataset_id, display_filename, content_checksum, size_bytes, media_type, storage_key, uploaded_by
+    )
 
 
 def link_manifest_artifact(manifest_id: int, artifact_id: str) -> None:

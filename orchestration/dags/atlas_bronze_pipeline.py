@@ -144,6 +144,13 @@ with DAG(
     tags=["atlas", "bronze", "silver", "ingestion", "validation"],
 ) as dag:
 
+    stage_uploads = BashOperator(
+        task_id="stage_uploads",
+        bash_command="python /opt/airflow/scripts/stage_uploads.py",
+        cwd="/opt/airflow",
+        execution_timeout=timedelta(minutes=20),
+    )
+
     ingest_bronze = BashOperator(
         task_id="ingest_bronze",
         bash_command='python /opt/airflow/scripts/ingest_bronze.py --run-id "{{ run_id }}"',
@@ -237,7 +244,8 @@ with DAG(
     )
 
     (
-        ingest_bronze
+        stage_uploads
+        >> ingest_bronze
         >> bronze_validation
         >> persist_validation_report
         >> silver_gate

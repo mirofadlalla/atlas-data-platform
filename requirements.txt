@@ -9,3 +9,8 @@ sqlglot
 clickhouse-connect
 alembic
 sqlalchemy
+fastapi
+uvicorn
+PyJWT[crypto]
+httpx
+moto[s3,server]

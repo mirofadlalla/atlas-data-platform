@@ -222,6 +222,7 @@ ingest_bronze >> bronze_validation >> persist_validation_report >> silver_gate
 ```text
 atlas-data-platform/
 ├── examples/ecommerce/        # OPTIONAL demo: synthetic tenants + seed DAG (never imported by production code)
+├── api/                       # upload API (FastAPI): presigned, authenticated, direct-to-S3 uploads
 ├── migrations/                # Alembic migrations of the Postgres metadata schema
 ├── ingestion/
 │   ├── ingestors/landing.py   # discovery, file gate, sniffing, raw-faithful conversion
@@ -431,7 +432,7 @@ The two riskiest parts have also been run against **real engines** (`tests/test_
 The Postgres metadata schema is defined by Alembic migrations in `migrations/versions/`, not by SQL embedded in a script. `ensure_manifest_table()` (called by every pipeline step) runs `upgrade head`, so a normal run keeps the schema current; to run it by hand use `python scripts/migrate_metadata.py` (`--current` shows the revision).
 
 - `0001` is the baseline: the previous `init_metadata.py` DDL, unchanged and `IF NOT EXISTS`, so it works on a new database **and** on one created before Alembic, with no `stamp` step. It cannot be downgraded.
-- `0002` is the identity model (below). Unlike the baseline it can be downgraded, which restores the `0001` schema exactly.
+- `0002` is the identity model (below); `0003` adds `upload_sessions` and `tenants.status` (upload API). Unlike the baseline it can be downgraded, which restores the `0001` schema exactly.
 - Concurrent runs are serialised with a Postgres advisory lock.
 - To add a migration: `alembic revision -m "what changes"` (uses `alembic.ini`), write `upgrade()`/`downgrade()` with `op.*`, and keep a single head (a test fails on branches).
 - `migrations/env.py` picks the driver from the SQLAlchemy version: psycopg 3 with SQLAlchemy 2.x, psycopg2 with 1.4 (what the Airflow image pins). Do not install SQLAlchemy into the Airflow image.
@@ -451,3 +452,61 @@ A file name is not an identity. Migration `0002` and `scripts/identity_repositor
 Every link carries `tenant_uuid` and `logical_dataset_id` in a composite foreign key, so an artifact of one tenant or dataset cannot be placed in another's snapshot even by a buggy writer. `ingest_bronze` registers each file as an artifact before anything else (rejected files included) and seals one snapshot per dataset at the end of the run. A new file for a dataset replaces the previous one, as Bronze and Silver already treat it, so a snapshot holds the artifacts of one run, not the dataset's history. Databases that predate `0002` are backfilled from `ingestion_manifest` by the migration.
 
 Not yet done: Silver, the catalog and serving still select data by `(tenant, dataset, checksum)` rather than by snapshot; the dataset name is still derived from the landed file name (the upload API will let the caller name the logical dataset); and the text `tenant_id` columns of the older tables are not yet UUIDs.
+
+## Upload API (presigned uploads)
+
+Files reach the platform through an authenticated API instead of someone dropping them in a folder. The API never receives the file: it hands out a presigned URL and S3 receives the bytes directly.
+
+```
+caller ── POST /v1/datasets/orders/uploads ─────────▶ API   checks the token, dataset name, type, size;
+        ◀─ { url, fields }  (presigned POST) ───────        creates a session
+caller ── multipart POST of the file ───────────────▶ S3    S3 itself enforces key, content type, exact size
+caller ── POST /v1/uploads/{id}/complete ───────────▶ API   reads the object back, verifies, registers the artifact
+Airflow: stage_uploads ─▶ ingest_bronze ─▶ ...              the existing pipeline, unchanged
+```
+
+**Identity comes from the token, not the request.** The tenant is the UUID in a verified JWT claim (`tenant_id` by default; signature, expiry, issuer and audience checked; the `atlas:upload` scope required). Nothing in the URL or body can name another tenant, and another tenant's upload id answers `404`. Tenants are created by an operator (`python scripts/create_tenant.py acme --name "Acme"` prints the UUID to put in the token; `--status suspended` locks one out). The caller names the **logical dataset** (`/v1/datasets/orders/...`); the file name is only a label.
+
+**What is checked, and where**
+
+| When | Check |
+|---|---|
+| Request | token; dataset name (`[A-Za-z0-9_-]`, 1-63); extension is a supported type (archives refused); size within `ATLAS_MAX_FILE_MB`; optional `sha256`; tenant active; at most `ATLAS_MAX_PENDING_UPLOADS` pending |
+| Upload (by S3, from the signed policy) | exact key, exact `Content-Type`, `content-length-range` = the declared size, expiry (`ATLAS_UPLOAD_URL_TTL_SECONDS`, default 15 min) |
+| Complete | size again; first bytes against the extension (an `.xlsx` must be a zip, a `.csv` must not be); sha256 streamed and compared with the declared one; session still within its window |
+| Then | the object is copied to `artifacts/<tenant>/<sha256>` only if it is still the version that was verified (ETag), and the temporary key is deleted, so a caller who still holds the presigned form cannot swap the content afterwards |
+| Ingest | the existing `gate_check` (zip bombs, encodings, ...) |
+
+Re-uploading identical content to the same dataset is not an error: it returns the existing artifact with `"duplicate": true`. A rejected upload is final and its object is deleted.
+
+**Using it** (`scripts/upload_file.py` is a reference client; any HTTP client works with the returned `url` and `fields`, sending the file last):
+
+```bash
+python scripts/create_tenant.py acme --name "Acme"            # prints the tenant UUID
+ATLAS_TOKEN=<jwt with tenant_id=<uuid>, scope "atlas:upload"> \
+  python scripts/upload_file.py --api http://localhost:8000 --dataset orders orders.csv
+```
+
+**Configuration** (the service refuses to start without a complete auth configuration):
+
+| Variable | Meaning |
+|---|---|
+| `ATLAS_JWT_ISSUER`, `ATLAS_JWT_AUDIENCE` | required |
+| `ATLAS_JWT_JWKS_URL` **or** `ATLAS_JWT_PUBLIC_KEY` **or** `ATLAS_JWT_SECRET` | exactly one. Algorithms default to `RS256` (`HS256` with a secret of 32+ bytes, for development). They are fixed here, never read from the token, and symmetric/asymmetric algorithms cannot be mixed with the wrong key type |
+| `ATLAS_JWT_TENANT_CLAIM`, `ATLAS_JWT_UPLOAD_SCOPE` | `tenant_id`, `atlas:upload` |
+| `ATLAS_UPLOAD_BUCKET` | `atlas-uploads` |
+| `S3_ENDPOINT_URL` / `ATLAS_S3_PUBLIC_ENDPOINT_URL` | internal address for reading objects / the address **callers** reach S3 at. A presigned URL is only valid for the host it was signed for, so the public one must be set whenever S3 is not directly reachable by that name |
+| `ATLAS_UPLOAD_S3_ACCESS_KEY`, `ATLAS_UPLOAD_S3_SECRET_KEY` | credentials of a service account limited to the upload bucket. The MinIO root user is only a development fallback |
+| `ATLAS_MAX_FILE_MB`, `ATLAS_UPLOAD_URL_TTL_SECONDS`, `ATLAS_MAX_PENDING_UPLOADS` | `1024`, `900`, `50` |
+| `ATLAS_API_CORS_ORIGINS` | comma-separated origins, for browser clients |
+| `ATLAS_ENSURE_UPLOAD_BUCKET` | `1` creates the bucket at startup (development only) |
+
+Run it with `docker compose up atlas-api` or `uvicorn --factory api.app:create_app`; `GET /healthz` and `/readyz` need no token.
+
+**Before production**
+
+- Create a least-privilege S3 account for the API and Airflow: `s3:GetObject`, `PutObject`, `DeleteObject`, `ListBucket` on the upload bucket only. A presigned URL carries only the signing account's rights for that one key, but the account should still be narrow.
+- Configure **CORS on the bucket** if browsers upload directly (allow `POST` from your origins), and a **lifecycle rule** expiring `uploads/` after a day or two as a backstop for abandoned objects (`stage_uploads` also cleans expired sessions). Neither is set by this repository.
+- Put the API behind TLS, and keep the S3 public endpoint on HTTPS: the presigned form is a bearer credential for its key.
+
+**Known limits.** Verification runs inside the `complete` request, so a very large file means a long request (a background verifier fed by S3 events would remove that). There is no per-tenant storage quota or request rate limit beyond the pending-upload cap. The newest completed upload of a dataset replaces the previous one at staging (an older completed one becomes `superseded`), and a dataset should keep one file format. Silver, the catalog and serving still read by `(tenant, dataset, checksum)`, not by snapshot.

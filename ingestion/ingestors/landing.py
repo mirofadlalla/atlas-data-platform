@@ -33,15 +33,15 @@ import zipfile
 
 import duckdb
 
-LINEAGE_COLUMNS: Tuple[str, ...] = ("tenant_id", "dataset", "source_file", "ingested_at")
-
-TEXT_EXTENSIONS = {".csv", ".tsv", ".txt"}
-EXCEL_EXTENSIONS = {".xlsx", ".xlsm"}
-JSON_EXTENSIONS = {".json", ".jsonl", ".ndjson"}
-PARQUET_EXTENSIONS = {".parquet"}
-SUPPORTED_EXTENSIONS = (
-    TEXT_EXTENSIONS | EXCEL_EXTENSIONS | JSON_EXTENSIONS | PARQUET_EXTENSIONS
+from ingestion.ingestors.file_types import (  # noqa: F401  (re-exported: other modules import them from here)
+    EXCEL_EXTENSIONS,
+    JSON_EXTENSIONS,
+    PARQUET_EXTENSIONS,
+    SUPPORTED_EXTENSIONS,
+    TEXT_EXTENSIONS,
 )
+
+LINEAGE_COLUMNS: Tuple[str, ...] = ("tenant_id", "dataset", "source_file", "ingested_at")
 
 CANDIDATE_DELIMITERS = [",", ";", "\t", "|"]
 SNIFF_BYTES = 256 * 1024

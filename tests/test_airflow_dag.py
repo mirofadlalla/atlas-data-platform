@@ -117,6 +117,7 @@ class TestAirflowBronzeDag(unittest.TestCase):
         self.assertEqual(dag.dagrun_timeout, timedelta(minutes=45))
 
         expected_tasks = [
+            "stage_uploads",
             "ingest_bronze",
             "bronze_validation",
             "persist_validation_report",
@@ -151,7 +152,9 @@ class TestAirflowBronzeDag(unittest.TestCase):
         self.assertIn('--run-id "{{ run_id }}"', silver_val_cmd)
         self.assertIn("--mode validate", silver_val_cmd)
 
-        self.assertEqual(dag.get_task("ingest_bronze").upstream_task_ids, set())  # starts from real uploads
+        self.assertEqual(dag.get_task("stage_uploads").upstream_task_ids, set())   # starts from real uploads
+        self.assertEqual(dag.get_task("stage_uploads").downstream_task_ids, {"ingest_bronze"})
+        self.assertEqual(dag.get_task("ingest_bronze").upstream_task_ids, {"stage_uploads"})
         self.assertNotIn("generate_data", dag.task_ids)
         self.assertEqual(dag.get_task("ingest_bronze").downstream_task_ids, {"bronze_validation"})
         self.assertEqual(dag.get_task("bronze_validation").downstream_task_ids, {"persist_validation_report"})

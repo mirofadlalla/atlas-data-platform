@@ -12,7 +12,7 @@ for p in (str(PROJECT_ROOT), str(PROJECT_ROOT / "scripts")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-PRODUCTION_DIRS = ("ingestion", "quality", "transform", "serving", "scripts", "orchestration")
+PRODUCTION_DIRS = ("ingestion", "quality", "transform", "serving", "scripts", "orchestration", "api", "migrations")
 FORBIDDEN_NAMES = ("generate_data", "examples")
 
 
