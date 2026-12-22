@@ -81,6 +81,21 @@ class TestOnRealPostgres(unittest.TestCase):
         v3 = im.insert_contract("t1", "d", "approved", doc, "h3", "[]", "[]")
         self.assertEqual(im.get_approved_contract("t1", "d")["version"], v3)
 
+    def assert_identity(self, artifacts, snapshots, run):
+        """Every ingested file has an artifact, every manifest row links to it, every dataset has a snapshot."""
+        with self.im.get_connection() as c, c.cursor() as cur:
+            cur.execute("SELECT count(*) FROM upload_artifacts")
+            self.assertEqual(cur.fetchone()[0], artifacts)
+            cur.execute("SELECT count(*) FROM ingestion_manifest WHERE artifact_id IS NULL")
+            self.assertEqual(cur.fetchone()[0], 0)
+            cur.execute("SELECT count(*) FROM dataset_snapshots")
+            self.assertEqual(cur.fetchone()[0], snapshots)
+            cur.execute("SELECT count(*) FROM snapshot_artifacts")
+            self.assertEqual(cur.fetchone()[0], snapshots)   # one artifact per snapshot here
+            if run:
+                cur.execute("SELECT count(*) FROM dataset_snapshots WHERE ingestion_run_id = %s", (run,))
+                self.assertEqual(cur.fetchone()[0], snapshots)
+
     def test_full_flow_ingest_profile_classify_contract_catalog_audit(self):
         import build_catalog as bc
         import classify_bronze as cb
@@ -106,11 +121,13 @@ class TestOnRealPostgres(unittest.TestCase):
                 with im.get_connection() as c, c.cursor() as cur:
                     cur.execute("SELECT count(*), count(DISTINCT tenant_id) FROM dataset_profiles")
                     self.assertEqual(cur.fetchone(), (15, 3))
+                self.assert_identity(artifacts=15, snapshots=15, run="pg_run_1")
 
                 ib.main(run_id="pg_run_2", data_dir=Path(gen))  # unchanged files are skipped by checksum
                 with im.get_connection() as c, c.cursor() as cur:
                     cur.execute("SELECT outcome, count(*) FROM ingestion_run_files WHERE run_id = 'pg_run_2' GROUP BY 1")
                     self.assertEqual(cur.fetchall(), [("SKIPPED", 15)])
+                self.assert_identity(artifacts=15, snapshots=15, run="pg_run_1")   # nothing new: same content, same snapshots
 
                 for tenant in im.list_tenants():
                     cb.main(tenant)
@@ -120,6 +137,25 @@ class TestOnRealPostgres(unittest.TestCase):
                         rc.approve(tenant, dataset, "tester")
                     self.assertTrue(all(m.startswith("unchanged") for m in rc.resolve(tenant).values()))
                     bc.build_and_store(tenant)
+
+                # changed content for an existing dataset: a new artifact and a new snapshot of the same dataset
+                orders = Path(gen) / "tenant_id=tenant_001" / "orders.csv"
+                if not orders.exists():
+                    orders = Path(gen) / "tenant_001" / "orders.csv"
+                text = orders.read_bytes().decode("utf-8")
+                eol = "\r\n" if "\r\n" in text else "\n"   # keep the file's own line endings
+                last_row = text.rstrip("\r\n").split(eol)[-1]
+                orders.write_bytes((text.rstrip("\r\n") + eol + last_row + eol).encode("utf-8"))
+                ib.main(run_id="pg_run_3", data_dir=Path(gen))
+                self.assert_identity(artifacts=16, snapshots=16, run=None)
+                with im.get_connection() as c, c.cursor() as cur:
+                    cur.execute(
+                        "SELECT count(DISTINCT d.id), count(DISTINCT s.id), count(DISTINCT a.id) "
+                        "FROM logical_datasets d JOIN tenants t ON t.id = d.tenant_uuid "
+                        "JOIN dataset_snapshots s ON s.logical_dataset_id = d.id "
+                        "JOIN upload_artifacts a ON a.logical_dataset_id = d.id "
+                        "WHERE t.external_id = 'tenant_001' AND d.name = 'orders'")
+                    self.assertEqual(cur.fetchone(), (1, 2, 2))   # one logical dataset, two snapshots, two artifacts
 
         extra = [c["name"] for c in im.get_approved_contract("tenant_003", "orders")["contract"]["columns"]]
         self.assertTrue({"currency", "sales_channel", "source_updated_at"} <= set(extra))  # schema evolution carried

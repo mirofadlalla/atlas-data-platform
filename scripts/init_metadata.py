@@ -68,6 +68,7 @@ def record_manifest(
     error_message=None,
     file_size_bytes=None,
     parquet_checksum=None,
+    artifact_id=None,
 ):
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -84,9 +85,10 @@ def record_manifest(
                     parquet_checksum,
                     status,
                     ingested_at,
-                    error_message
+                    error_message,
+                    artifact_id
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 
                 ON CONFLICT (tenant_id, dataset, checksum)
                 DO UPDATE SET
@@ -98,6 +100,7 @@ def record_manifest(
                     status = EXCLUDED.status,
                     ingested_at = EXCLUDED.ingested_at,
                     error_message = EXCLUDED.error_message,
+                    artifact_id = COALESCE(EXCLUDED.artifact_id, ingestion_manifest.artifact_id),
                     updated_at = NOW()
                 RETURNING id
                 """,
@@ -113,6 +116,7 @@ def record_manifest(
                     status,
                     ingested_at,
                     error_message,
+                    artifact_id,
                 ),
             )
             row = cur.fetchone()

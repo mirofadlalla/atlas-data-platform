@@ -281,6 +281,9 @@ class TestIngestFileAndMain(TempDirCase):
             mock.patch.object(ingest_bronze, "start_ingestion_run", lambda **kw: None),
             mock.patch.object(ingest_bronze, "finish_ingestion_run", lambda **kw: self.finished.append(kw)),
             mock.patch.object(ingest_bronze, "ensure_manifest_table", lambda: None),
+            mock.patch.object(ingest_bronze, "register_upload_artifact", lambda *a, **k: mock.Mock(id="artifact-1")),
+            mock.patch.object(ingest_bronze, "link_manifest_artifact", lambda *a, **k: None),
+            mock.patch.object(ingest_bronze, "snapshot_run", lambda run_id: []),
             mock.patch.object(ingest_bronze, "get_s3_client", lambda: FakeS3()),
         ]
         self.finished = []

@@ -431,6 +431,23 @@ The two riskiest parts have also been run against **real engines** (`tests/test_
 The Postgres metadata schema is defined by Alembic migrations in `migrations/versions/`, not by SQL embedded in a script. `ensure_manifest_table()` (called by every pipeline step) runs `upgrade head`, so a normal run keeps the schema current; to run it by hand use `python scripts/migrate_metadata.py` (`--current` shows the revision).
 
 - `0001` is the baseline: the previous `init_metadata.py` DDL, unchanged and `IF NOT EXISTS`, so it works on a new database **and** on one created before Alembic, with no `stamp` step. It cannot be downgraded.
+- `0002` is the identity model (below). Unlike the baseline it can be downgraded, which restores the `0001` schema exactly.
 - Concurrent runs are serialised with a Postgres advisory lock.
 - To add a migration: `alembic revision -m "what changes"` (uses `alembic.ini`), write `upgrade()`/`downgrade()` with `op.*`, and keep a single head (a test fails on branches).
 - `migrations/env.py` picks the driver from the SQLAlchemy version: psycopg 3 with SQLAlchemy 2.x, psycopg2 with 1.4 (what the Airflow image pins). Do not install SQLAlchemy into the Airflow image.
+
+## Identity: tenant, dataset, artifact, snapshot
+
+A file name is not an identity. Migration `0002` and `scripts/identity_repository.py` separate five things:
+
+| Concept | Identity | Notes |
+|---|---|---|
+| **tenant** | UUID (`tenants.id`) | `external_id` is the name used so far (the landing folder); an auth layer should map its claims to the UUID. Names that differ only by case or punctuation are different tenants. |
+| **logical dataset** | tenant + name | What the tenant calls it (`orders`). |
+| **upload artifact** | tenant + dataset + **content checksum** | One uploaded file. `display_filename` is only a label: the same content under another name is the same artifact. Content columns are immutable (trigger). |
+| **dataset snapshot** | dataset + fingerprint of its artifacts' checksums | Immutable set of artifacts; re-ingesting identical content returns the same snapshot. `snapshot_artifacts` lists the members. |
+| **manifest row** | tenant + dataset + checksum (unchanged) | New nullable `artifact_id` links it to its artifact. |
+
+Every link carries `tenant_uuid` and `logical_dataset_id` in a composite foreign key, so an artifact of one tenant or dataset cannot be placed in another's snapshot even by a buggy writer. `ingest_bronze` registers each file as an artifact before anything else (rejected files included) and seals one snapshot per dataset at the end of the run. A new file for a dataset replaces the previous one, as Bronze and Silver already treat it, so a snapshot holds the artifacts of one run, not the dataset's history. Databases that predate `0002` are backfilled from `ingestion_manifest` by the migration.
+
+Not yet done: Silver, the catalog and serving still select data by `(tenant, dataset, checksum)` rather than by snapshot; the dataset name is still derived from the landed file name (the upload API will let the caller name the logical dataset); and the text `tenant_id` columns of the older tables are not yet UUIDs.

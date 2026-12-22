@@ -29,6 +29,13 @@ def _baseline_sql() -> str:
     return module.BASELINE_SQL
 
 
+def head_revision() -> str:
+    import migrate_metadata
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(migrate_metadata.alembic_config()).get_current_head()
+
+
 @unittest.skipUnless(HAS_PGSERVER, "pgserver is not installed")
 class TestMetadataMigrations(unittest.TestCase):
     @classmethod
@@ -99,7 +106,7 @@ class TestMetadataMigrations(unittest.TestCase):
             cur.execute("SELECT to_regclass('alembic_version')")
             self.assertIsNone(cur.fetchone()[0])
 
-        migrate_metadata.upgrade("head")
+        migrate_metadata.upgrade("0001")
 
         self.assertEqual(self.snapshot(), self.golden())
         with self.connect() as c, c.cursor() as cur:
@@ -111,22 +118,24 @@ class TestMetadataMigrations(unittest.TestCase):
 
         for _ in range(3):
             migrate_metadata.upgrade("head")
-        self.assertEqual(len(self.revision()), 1)
-        self.assertEqual(self.snapshot(), self.golden())
+        self.assertEqual(self.revision(), [head_revision()])
+        first = self.snapshot()
+        migrate_metadata.upgrade("head")
+        self.assertEqual(self.snapshot(), first)
 
     def test_ensure_manifest_table_still_works_and_migrates(self):
         import init_metadata
 
         init_metadata.ensure_manifest_table()
         init_metadata.ensure_manifest_table()
-        self.assertEqual(self.revision(), ["0001"])
-        self.assertEqual(self.snapshot(), self.golden())
+        self.assertEqual(self.revision(), [head_revision()])
+        self.assertTrue({"tenants", "upload_artifacts", "dataset_snapshots"} <= set(self.snapshot()["columns"]))
 
     def test_concurrent_upgrades_from_several_processes_do_not_collide(self):
         env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT)}
         procs = [
             subprocess.Popen(
-                [sys.executable, str(PROJECT_ROOT / "scripts" / "migrate_metadata.py"), "--revision", "0001"],
+                [sys.executable, str(PROJECT_ROOT / "scripts" / "migrate_metadata.py"), "--revision", "head"],
                 env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             )
             for _ in range(5)
@@ -134,8 +143,18 @@ class TestMetadataMigrations(unittest.TestCase):
         results = [(p.wait(timeout=120), p.stderr.read()) for p in procs]
         for code, err in results:
             self.assertEqual(code, 0, err[-600:])
-        self.assertEqual(self.revision(), ["0001"])
+        self.assertEqual(self.revision(), [head_revision()])
+
+    def test_downgrading_the_identity_model_restores_the_old_schema_exactly(self):
+        import migrate_metadata
+        from alembic import command
+
+        migrate_metadata.upgrade("head")
+        self.assertNotEqual(self.snapshot(), self.golden())
+        command.downgrade(migrate_metadata.alembic_config(), "0001")
         self.assertEqual(self.snapshot(), self.golden())
+        migrate_metadata.upgrade("head")   # and forward again
+        self.assertEqual(self.revision(), [head_revision()])
 
     def test_the_baseline_refuses_to_downgrade(self):
         import migrate_metadata

@@ -1,0 +1,199 @@
+"""Tenant, logical dataset, upload artifact and snapshot records (see migrations/versions/0002).
+
+The vocabulary, and which one is the source of truth for what:
+
+* **tenant**           stable UUID; ``external_id`` is the name used by the landing folder / auth layer.
+* **logical dataset**  what the tenant calls it ("orders"), unique per tenant. Not a file name.
+* **artifact**         one uploaded file, identified by tenant + dataset + content checksum.
+                       ``display_filename`` is only a label: renaming a file changes nothing.
+* **snapshot**         an immutable set of artifacts of one logical dataset, identified by a
+                       fingerprint of their checksums. Re-ingesting the same content yields the
+                       same snapshot.
+
+Every function is idempotent and runs in one transaction.
+"""
+
+from dataclasses import dataclass
+import hashlib
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+
+from init_metadata import get_connection
+
+
+@dataclass(frozen=True)
+class Artifact:
+    id: str
+    tenant_uuid: str
+    logical_dataset_id: str
+    created: bool
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    id: str
+    tenant_uuid: str
+    logical_dataset_id: str
+    fingerprint: str
+    artifact_ids: Tuple[str, ...]
+    created: bool
+
+
+def fingerprint_checksums(checksums: Iterable[str]) -> str:
+    """Order-independent fingerprint of a set of content checksums."""
+    return hashlib.sha256("\n".join(sorted(set(checksums))).encode("utf-8")).hexdigest()
+
+
+def _ensure_dataset(cur, tenant_external_id: str, dataset: str, display_name: Optional[str] = None) -> Tuple[str, str]:
+    """``(tenant_uuid, logical_dataset_id)``, creating either when missing."""
+    cur.execute(
+        """
+        INSERT INTO tenants (external_id, display_name) VALUES (%s, %s)
+        ON CONFLICT (external_id) DO UPDATE SET external_id = EXCLUDED.external_id
+        RETURNING id
+        """,
+        (tenant_external_id, display_name),
+    )
+    tenant_uuid = cur.fetchone()[0]
+    cur.execute(
+        """
+        INSERT INTO logical_datasets (tenant_uuid, name) VALUES (%s, %s)
+        ON CONFLICT (tenant_uuid, name) DO UPDATE SET name = EXCLUDED.name
+        RETURNING id
+        """,
+        (tenant_uuid, dataset),
+    )
+    return str(tenant_uuid), str(cur.fetchone()[0])
+
+
+def get_or_create_tenant(external_id: str, display_name: Optional[str] = None) -> str:
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO tenants (external_id, display_name) VALUES (%s, %s)
+            ON CONFLICT (external_id) DO UPDATE SET external_id = EXCLUDED.external_id
+            RETURNING id
+            """,
+            (external_id, display_name),
+        )
+        return str(cur.fetchone()[0])
+
+
+def register_upload_artifact(
+    tenant_external_id: str,
+    dataset: str,
+    display_filename: str,
+    content_checksum: str,
+    size_bytes: Optional[int] = None,
+    *,
+    media_type: Optional[str] = None,
+    storage_key: Optional[str] = None,
+    uploaded_by: Optional[str] = None,
+) -> Artifact:
+    """Record an uploaded file. The same content for the same tenant and dataset is the same artifact,
+    whatever it is called; the first display name seen is kept."""
+    with get_connection() as conn, conn.cursor() as cur:
+        tenant_uuid, dataset_id = _ensure_dataset(cur, tenant_external_id, dataset)
+        cur.execute(
+            """
+            INSERT INTO upload_artifacts (
+                tenant_uuid, logical_dataset_id, display_filename, content_checksum,
+                size_bytes, media_type, storage_key, uploaded_by
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (tenant_uuid, logical_dataset_id, content_checksum) DO UPDATE SET
+                size_bytes = COALESCE(upload_artifacts.size_bytes, EXCLUDED.size_bytes),
+                storage_key = COALESCE(upload_artifacts.storage_key, EXCLUDED.storage_key),
+                media_type = COALESCE(upload_artifacts.media_type, EXCLUDED.media_type)
+            RETURNING id, (xmax = 0) AS created
+            """,
+            (tenant_uuid, dataset_id, display_filename, content_checksum, size_bytes, media_type, storage_key, uploaded_by),
+        )
+        artifact_id, created = cur.fetchone()
+        return Artifact(str(artifact_id), tenant_uuid, dataset_id, bool(created))
+
+
+def link_manifest_artifact(manifest_id: int, artifact_id: str) -> None:
+    """Attach an artifact to a manifest row that predates artifacts (never overwrites an existing link)."""
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "UPDATE ingestion_manifest SET artifact_id = %s WHERE id = %s AND artifact_id IS NULL",
+            (artifact_id, manifest_id),
+        )
+
+
+def create_snapshot(
+    tenant_external_id: str,
+    dataset: str,
+    artifact_ids: Sequence[str],
+    ingestion_run_id: Optional[str] = None,
+) -> Snapshot:
+    """Seal a snapshot of ``artifact_ids``. The same set of contents returns the existing snapshot.
+
+    Raises ValueError if any artifact belongs to another tenant or dataset (the database enforces
+    this too, with composite foreign keys).
+    """
+    wanted = sorted(set(str(a) for a in artifact_ids))
+    if not wanted:
+        raise ValueError("A snapshot needs at least one artifact")
+    with get_connection() as conn, conn.cursor() as cur:
+        tenant_uuid, dataset_id = _ensure_dataset(cur, tenant_external_id, dataset)
+        cur.execute(
+            """
+            SELECT id, content_checksum FROM upload_artifacts
+            WHERE id = ANY(%s::uuid[]) AND tenant_uuid = %s AND logical_dataset_id = %s
+            """,
+            (wanted, tenant_uuid, dataset_id),
+        )
+        found = {str(r[0]): r[1] for r in cur.fetchall()}
+        if set(found) != set(wanted):
+            raise ValueError(
+                f"Artifacts {sorted(set(wanted) - set(found))} do not belong to {tenant_external_id}/{dataset}"
+            )
+        fingerprint = fingerprint_checksums(found.values())
+        cur.execute(
+            """
+            INSERT INTO dataset_snapshots (tenant_uuid, logical_dataset_id, content_fingerprint, ingestion_run_id)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (logical_dataset_id, content_fingerprint) DO NOTHING
+            RETURNING id
+            """,
+            (tenant_uuid, dataset_id, fingerprint, ingestion_run_id),
+        )
+        row = cur.fetchone()
+        created = row is not None
+        if created:
+            snapshot_id = str(row[0])
+            cur.executemany(
+                "INSERT INTO snapshot_artifacts (snapshot_id, artifact_id, tenant_uuid, logical_dataset_id) "
+                "VALUES (%s, %s, %s, %s)",
+                [(snapshot_id, a, tenant_uuid, dataset_id) for a in wanted],
+            )
+        else:
+            cur.execute(
+                "SELECT id FROM dataset_snapshots WHERE logical_dataset_id = %s AND content_fingerprint = %s",
+                (dataset_id, fingerprint),
+            )
+            snapshot_id = str(cur.fetchone()[0])
+        return Snapshot(snapshot_id, tenant_uuid, dataset_id, fingerprint, tuple(wanted), created)
+
+
+def snapshot_run(ingestion_run_id: str) -> List[Snapshot]:
+    """Seal one snapshot per (tenant, dataset) from the files this run ingested or confirmed.
+
+    A new file for a dataset replaces the previous one (that is how Bronze/Silver treat it today), so
+    a snapshot holds the artifacts of one run, not the dataset's whole history.
+    """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT m.tenant_id, m.dataset, m.artifact_id
+            FROM ingestion_run_files rf
+            JOIN ingestion_manifest m ON m.id = rf.manifest_id
+            WHERE rf.run_id = %s AND rf.outcome IN ('SUCCESS', 'SKIPPED') AND m.artifact_id IS NOT NULL
+            ORDER BY m.tenant_id, m.dataset
+            """,
+            (ingestion_run_id,),
+        )
+        grouped: Dict[Tuple[str, str], List[str]] = {}
+        for tenant, dataset, artifact_id in cur.fetchall():
+            grouped.setdefault((tenant, dataset), []).append(str(artifact_id))
+    return [create_snapshot(t, d, ids, ingestion_run_id) for (t, d), ids in sorted(grouped.items())]

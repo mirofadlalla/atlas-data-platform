@@ -48,6 +48,7 @@ from init_metadata import (
         record_run_file,
         start_ingestion_run,
     )
+from identity_repository import link_manifest_artifact, register_upload_artifact, snapshot_run
 
 
 def get_s3_client():
@@ -120,8 +121,15 @@ def ingest_file(
     unit = LandedUnit(tenant_id=tenant_id, path=csv_path, dataset=dataset, sheet=sheet)
     file_hash = sha256_file(csv_path)
 
+    # What was uploaded is recorded first, whatever happens to it next. The file name is only a label;
+    # identity is tenant + dataset + content checksum.
+    artifact = register_upload_artifact(
+        tenant_id, dataset, csv_path.name, file_hash, csv_path.stat().st_size
+    )
+
     existing = get_manifest_record(tenant_id, dataset, file_hash)
     if existing and existing["status"] == "SUCCESS":
+        link_manifest_artifact(existing["id"], artifact.id)   # manifests that predate artifacts
         if run_id:
             record_run_file(
                 run_id=run_id,
@@ -180,6 +188,7 @@ def ingest_file(
             ingested_at=ingested_at,
             file_size_bytes=parquet_size,
             parquet_checksum=parquet_hash,
+            artifact_id=artifact.id,
         )
 
         if run_id:
@@ -213,6 +222,7 @@ def ingest_file(
             status="FAILED",
             s3_key=object_key,
             error_message=error_msg,
+            artifact_id=artifact.id,
         )
         if run_id:
             record_run_file(
@@ -357,6 +367,17 @@ def main(run_id: Optional[str] = None, data_dir: Optional[Path] = None) -> str:
                     f"{unit.dataset}: {exc.reason}"
                 )
             print(f"FAILED | {unit.tenant_id} | {unit.dataset} | {exc}")
+
+    # Seal one snapshot per dataset from what this run ingested or confirmed.
+    try:
+        for snap in snapshot_run(active_run_id):
+            print(
+                f"SNAPSHOT | {snap.id} | {'created' if snap.created else 'unchanged'} | "
+                f"{len(snap.artifact_ids)} artifact(s)"
+            )
+    except Exception as exc:
+        failures.append({"tenant": "*", "dataset": "*", "error": f"snapshot creation failed: {exc}"})
+        print(f"FAILED | snapshot creation | {exc}")
 
     # Move refused files only after every unit of a workbook has been tried.
     for path, (tenant_id, reasons) in rejected.items():
