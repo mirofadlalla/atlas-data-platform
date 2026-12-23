@@ -161,7 +161,7 @@ Run it with `docker compose up atlas-api` or `uvicorn --factory api.app:create_a
 - Configure **CORS on the bucket** if browsers upload directly (allow `POST` from your origins), and a **lifecycle rule** expiring `uploads/` after a day or two as a backstop for abandoned objects (`stage_uploads` also cleans expired sessions). Neither is set by this repository.
 - Put the API behind TLS, and keep the S3 public endpoint on HTTPS: the presigned form is a bearer credential for its key.
 
-**Known limits.** Verification runs inside the `complete` request, so a very large file means a long request (a background verifier fed by S3 events would remove that). There is no per-tenant storage quota or request rate limit beyond the pending-upload cap. The newest completed upload of a dataset replaces the previous one at staging (an older completed one becomes `superseded`), and a dataset should keep one file format. Silver, the catalog and serving still read by `(tenant, dataset, checksum)`, not by snapshot.
+**Known limits.** Verification runs inside the `complete` request, so a very large file means a long request (a background verifier fed by S3 events would remove that). There is no per-tenant storage quota or request rate limit beyond the pending-upload cap. The newest completed upload of a dataset replaces the previous one at staging (an older completed one becomes `superseded`), and a dataset should keep one file format. Silver and serving read by snapshot (see *Identity*), but only the latest published Silver version exists.
 
 ### 4. Landing Zone & Bronze Ingestion (`scripts/ingest_bronze.py`, `ingestion/ingestors/landing.py`)
 
@@ -198,14 +198,20 @@ A file name is not an identity. Migration `0002` and `scripts/identity_repositor
 
 Every link carries `tenant_uuid` and `logical_dataset_id` in a composite foreign key, so an artifact of one tenant or dataset cannot be placed in another's snapshot even by a buggy writer. `ingest_bronze` registers each file as an artifact before anything else (rejected files included) and seals one snapshot per dataset at the end of the run. A new file for a dataset replaces the previous one, as Bronze and Silver already treat it, so a snapshot holds the artifacts of one run, not the dataset's history. Databases that predate `0002` are backfilled from `ingestion_manifest` by the migration.
 
-Not yet done: Silver, the catalog and serving still select data by `(tenant, dataset, checksum)` rather than by snapshot; for files placed in the landing folder the dataset name is still derived from the file name (through the upload API the caller names the logical dataset); and the text `tenant_id` columns of the older tables are not yet UUIDs.
+**A dataset is *at* a snapshot.** `logical_datasets.current_snapshot_id` (a composite foreign key, so it can only point at a snapshot of that tenant and dataset) is moved by ingestion to the snapshot a run sealed or re-confirmed. Going back to earlier content (A, then B, then A again) returns the original snapshot A and moves the pointer back to it: no history is rewritten and no duplicate is created. A run in which a dataset's new file was refused leaves it where it was.
+
+**Every reader starts from that pointer**, through `scripts/snapshot_reader.py`: classification and contract building (`classify_bronze`, `resolve_contracts`) read the Bronze file and profile of the current snapshot, the catalog (`build_catalog`) describes it, and serving (`load_clickhouse`) loads its data. A test fails if any other code goes back to choosing "the latest file, profile or output by time".
+
+Silver and serving carry the snapshot too: `silver_dataset_outputs.snapshot_id` records what a Silver output was built from and `serving_loads.snapshot_id` what ClickHouse holds. Silver publishes **one version per dataset in place**, so only its latest output still exists on S3. The loader therefore serves that output and marks it **`STALE`** (in the load report, and in the log line) when it was not built from the dataset's current snapshot, for instance while Silver is waiting for a contract to be approved; it never presents older data as current. The catalog's fingerprint includes the served snapshot, so a new data snapshot is a new catalog version (row counts and freshness no longer stay as they were until a contract changed). `evaluate_serving` refuses to compare ClickHouse with Silver files that are not the data ClickHouse holds.
+
+Not yet done: the dataset name of a file placed in the landing folder is still derived from the file name the dataset name is still derived from the file name (through the upload API the caller names the logical dataset); the text `tenant_id` columns of the older tables are not yet UUIDs; and only the latest Silver output is kept, so going back to earlier content rebuilds it rather than reading an older version (that arrives with a table format that keeps versions).
 
 ### 6. Metadata (PostgreSQL `atlas_metadata`)
 
 | Table | Purpose |
 |---|---|
 | `tenants`, `logical_datasets` | Tenant UUIDs (with `external_id` and `status`) and the datasets a tenant names |
-| `upload_artifacts`, `dataset_snapshots`, `snapshot_artifacts` | Immutable uploaded files and the sets of them that ingestion sealed (see *Identity*) |
+| `upload_artifacts`, `dataset_snapshots`, `snapshot_artifacts` | Immutable uploaded files and the sets of them that ingestion sealed (see *Identity*); `logical_datasets.current_snapshot_id` is where each dataset is now |
 | `upload_sessions` | One row per presigned upload: what was declared, where it was put, how it ended |
 | `ingestion_manifest`, `ingestion_runs`, `ingestion_run_files` | Content-addressed Bronze registry and per-run outcomes (the manifest links to its artifact) |
 | `dataset_schemas` | Per-dataset schema versions used by Bronze validation and Silver |
@@ -223,7 +229,7 @@ Not yet done: Silver, the catalog and serving still select data by `(tenant, dat
 The Postgres metadata schema is defined by Alembic migrations in `migrations/versions/`, not by SQL embedded in a script. `ensure_manifest_table()` (called by every pipeline step) runs `upgrade head`, so a normal run keeps the schema current; to run it by hand use `python scripts/migrate_metadata.py` (`--current` shows the revision).
 
 - `0001` is the baseline: the previous `init_metadata.py` DDL, unchanged and `IF NOT EXISTS`, so it works on a new database **and** on one created before Alembic, with no `stamp` step. It cannot be downgraded.
-- `0002` is the identity model (below); `0003` adds `upload_sessions` and `tenants.status` (upload API). Unlike the baseline it can be downgraded, which restores the `0001` schema exactly.
+- `0002` is the identity model (below); `0003` adds `upload_sessions` and `tenants.status` (upload API); `0004` adds the current-snapshot pointer and records the snapshot on Silver outputs and serving loads (existing databases are backfilled so each dataset's latest successful file is its current snapshot, exactly what readers used to pick). Unlike the baseline they can be downgraded, which restores the previous schema exactly.
 - Concurrent runs are serialised with a Postgres advisory lock.
 - To add a migration: `alembic revision -m "what changes"` (uses `alembic.ini`), write `upgrade()`/`downgrade()` with `op.*`, and keep a single head (a test fails on branches).
 - `migrations/env.py` picks the driver from the SQLAlchemy version: psycopg 3 with SQLAlchemy 2.x, psycopg2 with 1.4 (what the Airflow image pins). Do not install SQLAlchemy into the Airflow image.
@@ -297,7 +303,7 @@ quarantine/tenant_id=tenant_002/dataset=order_items/part-<token>-00000.parquet, 
 
 **Tenancy.** One ClickHouse database per tenant (`atlas_t_<slug>_<hash>`) and one read-only user per tenant (`agent_<slug>_<hash>`, password derived from `ATLAS_AGENT_SECRET`). The name is a readable slug plus a hash of the *exact* tenant id, so ids that differ only by case or punctuation (`acme-corp`, `acme_corp`, `Acme-Corp`) can never share a database or a user. The database enforces the boundary: the user is read-only, resource-limited (execution time, rows read, result rows, memory), and is granted `SELECT` only on the **non-PII columns** of its own tables plus its rollups and join views. A query that names a PII column fails in the database, not only in the validator.
 
-**Loading** (`scripts/load_clickhouse.py`): for every dataset with an approved contract and a successful Silver output, build a staging table from the contract, insert the Silver rows, and swap it in atomically (`EXCHANGE TABLES`). Silver publishes full snapshots, so a rebuild is always correct and also absorbs new columns, widened types and incompatible changes. A dataset is skipped when the Silver output and contract are unchanged; datasets without an approved contract are held, not served; one failing dataset does not stop the others.
+**Loading** (`scripts/load_clickhouse.py`): for every dataset with an approved contract and a successful Silver output, build a staging table from the contract, insert the Silver rows, and swap it in atomically (`EXCHANGE TABLES`). Silver publishes full snapshots, so a rebuild is always correct and also absorbs new columns, widened types and incompatible changes. The datasets come from each tenant's current snapshots and the data from the Silver output of that snapshot. A dataset is skipped when the Silver run that published its files and its contract are unchanged (Silver always writes the same manifest key, so the run id is what tells a republished dataset from an unchanged one); datasets without an approved contract are held, not served; one failing dataset does not stop the others.
 
 **Generic Gold.** For datasets with a temporal column and measures: daily rollups (`r_<dataset>_daily`, plus by up to three category columns) and join views (`j_<child>__<parent>`) from the inferred relationships, both PII-free, capped per tenant.
 
@@ -341,8 +347,9 @@ stage_uploads >> ingest_bronze >> bronze_validation >> persist_validation_report
 atlas-data-platform/
 ├── api/                       # upload API (FastAPI): auth.py (JWT), app.py (routes)
 ├── examples/ecommerce/        # OPTIONAL demo: synthetic tenants, domain pack, seed DAG (never imported by production code)
-├── migrations/                # Alembic: env.py, versions/0001 baseline, 0002 identity, 0003 upload sessions
+├── migrations/                # Alembic: env.py, versions/0001 baseline, 0002 identity, 0003 upload sessions, 0004 current snapshot
 ├── ingestion/
+│   ├── identity.py            # snapshot fingerprint (pure; shared by ingestion and Silver)
 │   ├── ingestors/landing.py   # discovery, file gate, sniffing, raw-faithful conversion
 │   ├── ingestors/file_types.py  # supported types and a cheap content check, shared with the API
 │   ├── uploads/storage.py     # S3 operations for presigned uploads (presign, verify, copy, download)
@@ -367,7 +374,8 @@ atlas-data-platform/
 ├── orchestration/dags/        # Airflow DAGs
 ├── scripts/
 │   ├── migrate_metadata.py, init_metadata.py   # schema migrations; metadata access helpers
-│   ├── identity_repository.py, upload_sessions.py   # tenants/artifacts/snapshots; presigned upload sessions
+│   ├── identity_repository.py, upload_sessions.py   # tenants/artifacts/snapshots (and moving the current one); presigned upload sessions
+│   ├── snapshot_reader.py     # the one place that says what a dataset's current data is (snapshot, manifest, profile, Silver output)
 │   ├── create_tenant.py, upload_file.py, stage_uploads.py   # operator, reference client, DAG staging step
 │   ├── ingest_bronze.py, verify_bronze.py, verify_manifest.py
 │   ├── classify_bronze.py, resolve_contracts.py, scrub_profiles.py
@@ -492,6 +500,8 @@ docker exec atlas-airflow-scheduler python -m unittest discover -s /opt/airflow/
 |---|---|
 | `test_upload_api` | The whole upload flow against a real PostgreSQL and a real S3 server over HTTP: tenant isolation, validation, sha256/size/content checks, the content swap after verification, expiry, staging, and ingestion of an uploaded file |
 | `test_upload_auth` | JWT verification: valid tokens, expiry, issuer/audience, `alg=none`, algorithm confusion, tenant claim, scope, configuration errors |
+| `test_current_snapshot` | The current-snapshot pointer and migration `0004` on a real PostgreSQL: backfill of an existing database, exact downgrade, A to B to A through real ingestion, a refused file, every reader following the pointer, stale serving output, evaluation refusing a lagging ClickHouse |
+| `test_snapshot_silver` | Silver records each output's snapshot, skips unchanged content, and rebuilds (does not reuse a record for) earlier content whose files were replaced |
 | `test_identity_model`, `test_metadata_migrations` | Artifacts, snapshots, composite-FK isolation, immutability, backfill; the Alembic baseline equals the old DDL exactly, in-place upgrade, concurrent upgrades, downgrade |
 | `test_embedded_postgres` | Metadata, ingest-to-catalog flow (with artifacts and snapshots), contract rules, audit and `scrub_profiles.py` on a real PostgreSQL |
 | `test_privacy_default_deny` | No raw sensitive value survives in a stored profile; detectors; legacy-profile scrubbing |
@@ -520,7 +530,7 @@ docker exec atlas-airflow-scheduler python -m unittest discover -s /opt/airflow/
 
 ## Status and Known Gaps
 
-**Verified by automated tests** (over 230 of them): landing and Bronze conversion, profiling and the privacy policy, classification, contracts, the Silver engine (including exact parity with the legacy transformations on the synthetic tenants), the serving layer, the Alembic migrations, the identity model and the upload API.
+**Verified by automated tests** (over 260 of them): landing and Bronze conversion, profiling and the privacy policy, classification, contracts, the Silver engine (including exact parity with the legacy transformations on the synthetic tenants), the serving layer, the Alembic migrations, the identity model and the upload API.
 
 The riskiest parts have been run against **real engines**:
 
@@ -538,7 +548,7 @@ The riskiest parts have been run against **real engines**:
 
 **Not implemented:**
 
-- Silver, the catalog and serving still select data by `(tenant, dataset, checksum)`, not by **snapshot**; the text `tenant_id` columns of the older tables are not yet UUIDs.
+- Silver keeps **one published version per dataset**, replaced in place, so there is no time travel: going back to earlier content rebuilds it, and while Silver has not caught up with a dataset's current snapshot the previous data is served marked `STALE` rather than withdrawn. The text `tenant_id` columns of the older tables are not yet UUIDs.
 - A table format with atomic snapshots (Delta Lake or Iceberg): Bronze and Silver are written by a custom writer with its own manifests.
 - The serving loader reads each dataset's Silver Parquet into memory in one piece (`serving/loader.py`), so very large datasets need batched reading.
 - Upload verification runs inside the `complete` request (a background verifier fed by S3 events would remove that limit); no per-tenant quota or request rate limit beyond the pending-upload cap; CORS and lifecycle rules for the upload bucket are documented, not applied.
@@ -572,8 +582,8 @@ The riskiest parts have been run against **real engines**:
 - [x] Alembic migrations for the metadata database.
 - [x] Identity model: tenant, logical dataset, immutable artifact, snapshot.
 - [x] Authenticated upload API with presigned uploads and server-side verification.
-- [ ] Silver, the catalog and serving read by snapshot.
-- [ ] Delta Lake or Iceberg instead of the custom file-manifest writer; batched reads in the serving loader.
+- [x] Classification, contracts, the catalog and serving read from the dataset's current snapshot; stale data is flagged, and a loader bug that never refreshed ClickHouse after Silver republished a dataset is fixed.
+- [ ] Delta Lake or Iceberg instead of the custom file-manifest writer (this also gives Silver versions per snapshot); batched reads in the serving loader.
 - [ ] Contract semantic fields (aggregation, grain, event time) and rollups only from approved semantics; reviewer-approved value lists for multi-word categories.
 - [ ] Live end-to-end run: Docker rebuild, Airflow DAG, MinIO and ClickHouse users/grants verified on real servers.
 - [ ] Background upload verification, storage quotas and rate limits.

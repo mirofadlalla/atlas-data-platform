@@ -6,14 +6,14 @@ Create Date: 2026-12-17
 
 A session is one authorised attempt to upload one file for one logical dataset. It records what the
 caller *declared* (file name, size, optional sha256) so the API can hold the upload to it, where the
-object was put, and how it ended. ``completed`` sessions point at the immutable artifact they created
+object was put, and how it ended. completed sessions point at the immutable artifact they created
 (or matched, when the same content was already known).
 
-Lifecycle: ``pending`` -> ``completed`` | ``rejected`` | ``expired``; a completed session is then
-``staged`` (copied to the landing zone for ingestion) or ``superseded`` (a newer completed upload of
+Lifecycle: pending -> completed | rejected | expired; a completed session is then
+staged (copied to the landing zone for ingestion) or superseded (a newer completed upload of
 the same dataset was staged instead).
 
-``tenants.status`` lets a tenant be suspended without deleting anything.
+tenants.status lets a tenant be suspended without deleting anything.
 """
 
 from alembic import op

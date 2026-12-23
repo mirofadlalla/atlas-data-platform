@@ -19,15 +19,14 @@ if str(PROJECT_ROOT) not in sys.path:
 from ingestion.classification.classifier import CLASSIFIER_VERSION, DatasetInput, classify_tenant  # noqa: E402
 from ingestion.profiling.profiler import profile_parquet  # noqa: E402
 from ingest_bronze import BUCKET, get_s3_client  # noqa: E402
+from snapshot_reader import current_manifests, current_profile  # noqa: E402
 from init_metadata import (  # noqa: E402
-    get_latest_profile,
-    get_latest_success_manifests,
     record_inference,
 )
 
 
 def main(tenant_id: str, show: bool = False) -> int:
-    manifests = get_latest_success_manifests(tenant_id)
+    manifests = current_manifests(tenant_id)   # the Bronze file of each dataset's current snapshot
     if not manifests:
         raise SystemExit(f"No successful Bronze datasets found for tenant '{tenant_id}'")
 
@@ -37,7 +36,7 @@ def main(tenant_id: str, show: bool = False) -> int:
         for m in manifests:
             local = Path(tmp) / f"{m['dataset']}.parquet"
             client.download_file(BUCKET, m["s3_key"], str(local))
-            profile = get_latest_profile(tenant_id, m["dataset"])
+            profile = current_profile(tenant_id, m["dataset"])
             if profile is None:  # file landed before profiling existed, or profiling was skipped
                 profile = profile_parquet(local, tenant_id, m["dataset"])
             datasets[m["dataset"]] = DatasetInput(path=local, profile=profile)

@@ -136,6 +136,20 @@ class TestDdl(unittest.TestCase):
 
 
 class TestCatalogAndRetrieval(unittest.TestCase):
+    def test_catalog_describes_the_snapshot_that_is_served(self):
+        def catalog(**snapshots):
+            loads = {n: {"row_count": 1, "loaded_at": "2026-01-01", "snapshot_id": sid} for n, sid in snapshots.items()}
+            return build_catalog(TENANT, Fixture.contracts, Fixture.profiles, loads=loads)
+
+        without = build_catalog(TENANT, Fixture.contracts, Fixture.profiles)
+        self.assertEqual(without["fingerprint"], Fixture.catalog["fingerprint"], "no snapshot known: unchanged")
+        with_a = catalog(orders="snap-a")
+        self.assertNotEqual(with_a["fingerprint"], without["fingerprint"])
+        self.assertEqual(with_a["datasets"]["orders"]["snapshot_id"], "snap-a")
+        self.assertEqual(catalog(orders="snap-a")["fingerprint"], with_a["fingerprint"], "same data: same catalog version")
+        self.assertNotEqual(catalog(orders="snap-b")["fingerprint"], with_a["fingerprint"], "new data: new catalog version")
+        self.assertEqual(catalog(orders="snap-a", returns=None)["fingerprint"], with_a["fingerprint"])
+
     def test_catalog_contents(self):
         cat = Fixture.catalog
         self.assertEqual(set(cat["datasets"]), {"customers", "products", "orders", "order_items", "returns"})
@@ -315,19 +329,20 @@ class FakeLog:
     def get_last(self, tenant, dataset):
         return self.rows.get((tenant, dataset))
 
-    def record(self, tenant_id, dataset, silver_source, contract_hash, loader_version, row_count):
+    def record(self, tenant_id, dataset, silver_source, contract_hash, loader_version, row_count, snapshot_id=None):
         self.rows[(tenant_id, dataset)] = dict(silver_source=silver_source, contract_hash=contract_hash,
-                                              loader_version=loader_version, row_count=row_count)
+                                              loader_version=loader_version, row_count=row_count,
+                                              snapshot_id=snapshot_id)
 
 
 class TestLoader(unittest.TestCase):
-    def make(self, contracts=None, ch=None, log=None, reader=None):
+    def make(self, contracts=None, ch=None, log=None, reader=None, output=None):
         self.ch, self.log = ch or FakeClickHouse(), log or FakeLog()
         contracts = Fixture.contracts if contracts is None else contracts
         self.loader = ServingLoader(
             ch=self.ch,
             contract_provider=lambda t, d: contracts.get(d),
-            output_provider=lambda t, d: {"silver_s3_prefix": f"silver/{d}/", "manifest_s3_key": f"silver/{d}/_manifest.json"},
+            output_provider=output or (lambda t, d: {"silver_s3_prefix": f"silver/{d}/", "manifest_s3_key": f"silver/{d}/_manifest.json"}),
             silver_reader=reader or (lambda prefix: Fixture.silver[prefix.split("/")[1]]),
             load_log=self.log,
             agent_secret="test-secret",
@@ -354,6 +369,22 @@ class TestLoader(unittest.TestCase):
         self.assertEqual(rows, Fixture.silver["orders"].num_rows)
         self.assertEqual(columns, [c["name"] for c in ddl.serving_columns(Fixture.contracts["orders"])])
         self.assertNotIn("tenant_id", columns)
+
+    def test_new_silver_data_is_loaded_even_though_its_manifest_key_never_changes(self):
+        """Silver always writes ``<prefix>_manifest.json``; a republished dataset has the same key and a new run id."""
+        def output_of(run_id, snapshot_id=None):
+            return lambda t, d: {"silver_s3_prefix": f"silver/{d}/", "manifest_s3_key": f"silver/{d}/_manifest.json",
+                                 "silver_run_id": run_id, "snapshot_id": snapshot_id}
+
+        self.make(output=output_of("silver_run_1")).load_tenant(TENANT, ["orders"])
+        n = len(self.ch.inserts)
+        same = self.make(ch=self.ch, log=self.log, output=output_of("silver_run_1")).load_tenant(TENANT, ["orders"])
+        self.assertEqual(same.datasets[0].status, "SKIPPED")
+        self.assertEqual(len(self.ch.inserts), n)
+
+        fresh = self.make(ch=self.ch, log=self.log, output=output_of("silver_run_2")).load_tenant(TENANT, ["orders"])
+        self.assertEqual(fresh.datasets[0].status, "LOADED", "the data changed; ClickHouse must be refreshed")
+        self.assertEqual(len(self.ch.inserts), n + 1)
 
     def test_unchanged_load_is_skipped_changed_contract_swaps_atomically(self):
         loader = self.make()

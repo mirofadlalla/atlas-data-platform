@@ -304,37 +304,19 @@ class SilverMetadataRepository:
             grouped.setdefault((rec.tenant_id, rec.dataset), []).append(rec)
         return grouped
 
-    def get_previous_successful_output(
-        self, tenant_id: str, dataset: str
-    ) -> Optional[Dict[str, Any]]:
-        """Return latest SUCCESS Silver output metadata for (tenant_id, dataset)."""
+    _OUTPUT_COLUMNS = """
+        silver_run_id::text, schema_version, canonical_version, transformation_version, input_checksums,
+        silver_s3_prefix, quarantine_s3_prefix, manifest_s3_key, input_rows, accepted_rows, rejected_rows,
+        deduplicated_rows, cleaned_rows, rule_rejection_counts, snapshot_id::text
+    """
+
+    def _fetch_output(self, where_sql: str, params: Tuple[Any, ...]) -> Optional[Dict[str, Any]]:
         with self.manifest_repo.get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """
-                    SELECT
-                        silver_run_id::text,
-                        schema_version,
-                        canonical_version,
-                        transformation_version,
-                        input_checksums,
-                        silver_s3_prefix,
-                        quarantine_s3_prefix,
-                        manifest_s3_key,
-                        input_rows,
-                        accepted_rows,
-                        rejected_rows,
-                        deduplicated_rows,
-                        cleaned_rows,
-                        rule_rejection_counts
-                    FROM silver_dataset_outputs
-                    WHERE tenant_id = %s
-                      AND dataset = %s
-                      AND status = 'SUCCESS'
-                    ORDER BY published_at DESC, id DESC
-                    LIMIT 1
-                    """,
-                    (tenant_id, dataset),
+                    f"SELECT {self._OUTPUT_COLUMNS} FROM silver_dataset_outputs "
+                    f"WHERE status = 'SUCCESS' AND {where_sql} ORDER BY published_at DESC, id DESC LIMIT 1",
+                    params,
                 )
                 row = cur.fetchone()
         if not row:
@@ -354,7 +336,43 @@ class SilverMetadataRepository:
             "deduplicated_rows": row[11],
             "cleaned_rows": row[12],
             "rule_rejection_counts": dict(row[13] or {}),
+            "snapshot_id": row[14],
         }
+
+    def get_previous_successful_output(
+        self, tenant_id: str, dataset: str
+    ) -> Optional[Dict[str, Any]]:
+        """Latest SUCCESS Silver output for (tenant_id, dataset), whichever snapshot it was built from.
+
+        Silver publishes one version per dataset in place, so this is the only output whose files still
+        exist; its ``snapshot_id`` says which snapshot they were built from.
+        """
+        return self._fetch_output("tenant_id = %s AND dataset = %s", (tenant_id, dataset))
+
+    def resolve_snapshot_id(
+        self, tenant_id: str, dataset: str, records: Sequence[ExpectedFileRecord]
+    ) -> Optional[str]:
+        """The snapshot a dataset's validated input files form, or None if ingestion sealed none for them.
+
+        A snapshot is identified by the checksums of its files, so this finds the one these records make up.
+        """
+        from ingestion.identity import fingerprint_checksums
+
+        fingerprint = fingerprint_checksums(r.checksum for r in records)
+        with self.manifest_repo.get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT s.id::text
+                    FROM dataset_snapshots s
+                    JOIN logical_datasets d ON d.id = s.logical_dataset_id
+                    JOIN tenants t ON t.id = d.tenant_uuid
+                    WHERE t.external_id = %s AND d.name = %s AND s.content_fingerprint = %s
+                    """,
+                    (tenant_id, dataset, fingerprint),
+                )
+                row = cur.fetchone()
+        return row[0] if row else None
 
     def start_silver_run(
         self,
@@ -412,6 +430,7 @@ class SilverMetadataRepository:
         rule_rejection_counts: Dict[str, int],
         status: str,
         error_message: Optional[str] = None,
+        snapshot_id: Optional[str] = None,
     ) -> None:
         with self.manifest_repo.get_connection() as conn:
             with conn.cursor() as cur:
@@ -436,11 +455,12 @@ class SilverMetadataRepository:
                         rule_rejection_counts,
                         status,
                         error_message,
+                        snapshot_id,
                         published_at
                     )
                     VALUES (
                         %s::uuid, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s::jsonb, %s, %s, NOW()
+                        %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s::uuid, NOW()
                     )
                     ON CONFLICT (silver_run_id, tenant_id, dataset)
                     DO UPDATE SET
@@ -459,6 +479,7 @@ class SilverMetadataRepository:
                         rule_rejection_counts = EXCLUDED.rule_rejection_counts,
                         status = EXCLUDED.status,
                         error_message = EXCLUDED.error_message,
+                        snapshot_id = EXCLUDED.snapshot_id,
                         published_at = NOW()
                     """,
                     (
@@ -480,6 +501,7 @@ class SilverMetadataRepository:
                         json.dumps(rule_rejection_counts),
                         status,
                         error_message,
+                        snapshot_id,
                     ),
                 )
 

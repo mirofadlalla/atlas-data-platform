@@ -241,41 +241,6 @@ def record_profile(tenant_id, dataset, manifest_id, source_checksum, profile_ver
     return row[0] if row else None
 
 
-def get_latest_profile(tenant_id, dataset):
-    """Return the most recent profile dict for a tenant dataset, or None."""
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT profile_json
-                FROM dataset_profiles
-                WHERE tenant_id = %s AND dataset = %s
-                ORDER BY profiled_at DESC
-                LIMIT 1
-                """,
-                (tenant_id, dataset),
-            )
-            row = cur.fetchone()
-    return row[0] if row else None
-
-
-def get_latest_success_manifests(tenant_id):
-    """Latest SUCCESS manifest row per dataset for a tenant: [{id, dataset, s3_key, checksum}]."""
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT DISTINCT ON (dataset) id, dataset, s3_key, checksum
-                FROM ingestion_manifest
-                WHERE tenant_id = %s AND status = 'SUCCESS'
-                ORDER BY dataset, ingested_at DESC
-                """,
-                (tenant_id,),
-            )
-            rows = cur.fetchall()
-    return [{"id": r[0], "dataset": r[1], "s3_key": r[2], "checksum": r[3]} for r in rows]
-
-
 def record_inference(tenant_id, classifier_version, inference_json):
     """Store a new tenant inference (classification + relationships) as the next version. inference_json is a JSON string."""
     with get_connection() as conn:
@@ -425,23 +390,23 @@ def get_last_serving_load(tenant_id, dataset):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT silver_source, contract_hash, loader_version, row_count, loaded_at FROM serving_loads "
+                "SELECT silver_source, contract_hash, loader_version, row_count, loaded_at, snapshot_id::text FROM serving_loads "
                 "WHERE tenant_id = %s AND dataset = %s ORDER BY loaded_at DESC, id DESC LIMIT 1",
                 (tenant_id, dataset),
             )
             row = cur.fetchone()
     if not row:
         return None
-    return {"silver_source": row[0], "contract_hash": row[1], "loader_version": row[2], "row_count": row[3], "loaded_at": row[4]}
+    return {"silver_source": row[0], "contract_hash": row[1], "loader_version": row[2], "row_count": row[3], "loaded_at": row[4], "snapshot_id": row[5]}
 
 
-def record_serving_load(tenant_id, dataset, silver_source, contract_hash, loader_version, row_count):
+def record_serving_load(tenant_id, dataset, silver_source, contract_hash, loader_version, row_count, snapshot_id=None):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO serving_loads (tenant_id, dataset, silver_source, contract_hash, loader_version, row_count) "
-                "VALUES (%s, %s, %s, %s, %s, %s)",
-                (tenant_id, dataset, silver_source, contract_hash, loader_version, row_count),
+                "INSERT INTO serving_loads (tenant_id, dataset, silver_source, contract_hash, loader_version, row_count, snapshot_id) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s::uuid)",
+                (tenant_id, dataset, silver_source, contract_hash, loader_version, row_count, snapshot_id),
             )
 
 

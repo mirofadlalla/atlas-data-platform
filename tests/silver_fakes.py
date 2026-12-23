@@ -68,6 +68,12 @@ class InMemorySilverMetadataRepository:
             grouped.setdefault((rec.tenant_id, rec.dataset), []).append(rec)
         return grouped
 
+    def resolve_snapshot_id(self, tenant_id: str, dataset: str, records) -> Optional[str]:
+        """In memory a snapshot id is simply the fingerprint of its checksums."""
+        from ingestion.identity import fingerprint_checksums
+
+        return fingerprint_checksums(r.checksum for r in records)
+
     def get_previous_successful_output(
         self, tenant_id: str, dataset: str
     ) -> Optional[Dict[str, Any]]:
@@ -123,8 +129,10 @@ class InMemorySilverMetadataRepository:
         rule_rejection_counts: Dict[str, int],
         status: str,
         error_message: Optional[str] = None,
+        snapshot_id: Optional[str] = None,
     ) -> None:
         self.dataset_outputs[(silver_run_id, tenant_id, dataset)] = {
+            "snapshot_id": snapshot_id,
             "tenant_id": tenant_id,
             "dataset": dataset,
             "schema_version": schema_version,

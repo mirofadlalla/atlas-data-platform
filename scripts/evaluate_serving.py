@@ -22,6 +22,7 @@ import duckdb  # noqa: E402
 from init_metadata import get_latest_catalog, list_tenants  # noqa: E402
 from quality.bronze.manifest_repository import ManifestRepository  # noqa: E402
 from quality.bronze.s3_storage import S3Storage  # noqa: E402
+from snapshot_reader import evaluation_output  # noqa: E402
 from serving.clickhouse_client import ClickHouseClient  # noqa: E402
 from serving.ddl import tenant_db  # noqa: E402
 from serving.evaluation import generate_questions, run_evaluation  # noqa: E402
@@ -42,7 +43,9 @@ def evaluate(tenant_id: str):
 
     with tempfile.TemporaryDirectory(prefix="atlas_eval_") as tmp, duckdb.connect() as con:
         for dataset in catalog["datasets"]:
-            out = silver_repo.get_previous_successful_output(tenant_id, dataset)
+            out, problem = evaluation_output(silver_repo, tenant_id, dataset)
+            if problem:
+                raise SystemExit(f"{tenant_id}/{dataset}: {problem}")
             if not out:
                 continue
             keys = sorted(k for k in s3.list_objects([out["silver_s3_prefix"]]) if k.endswith(".parquet"))

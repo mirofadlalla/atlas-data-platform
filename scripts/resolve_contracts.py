@@ -23,12 +23,12 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from ingestion.contracts.builder import apply_overrides, build_contract, promote_rule  # noqa: E402
 from ingestion.contracts.policy import decide, reconcile, unresolved_inputs  # noqa: E402
+from snapshot_reader import current_profile  # noqa: E402
 from init_metadata import (  # noqa: E402
     approve_contract,
     get_approved_contract,
     get_latest_contract,
     get_latest_inference,
-    get_latest_profile,
     insert_contract,
     list_contracts_by_status,
 )
@@ -46,7 +46,7 @@ def resolve(tenant_id: str) -> Dict[str, str]:
 
     outcomes: Dict[str, str] = {}
     for dataset, classification in inference["datasets"].items():
-        profile = get_latest_profile(tenant_id, dataset)
+        profile = current_profile(tenant_id, dataset)
         if profile is None:
             outcomes[dataset] = "skipped: no profile stored"
             continue

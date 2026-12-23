@@ -3,7 +3,7 @@
 Responsibilities (plan change 1, "ingest real data"):
 
 * discover files under a landing zone, tenant identity taken from the
-  ``tenant_id=<id>`` (or plain ``<id>``) folder;
+  tenant_id=<id> (or plain <id>) folder;
 * gate every file before it is read (type, size, emptiness, archive and
   column limits) and say why a file was refused;
 * sniff encoding, delimiter and quoting for text files;
@@ -110,7 +110,7 @@ _NON_WORD = re.compile(r"[^\w]+", re.UNICODE)
 def clean_identifier(raw: object) -> str:
     """snake_case an identifier, keeping Unicode letters (Arabic headers survive)."""
     text = unicodedata.normalize("NFKC", str(raw if raw is not None else ""))
-    text = text.replace("\ufeff", "").strip()
+    text = text.replace("\ufeff", "").strip() # remove BOM and whitespace
     text = _CAMEL_2.sub(r"\1_\2", _CAMEL_1.sub(r"\1_\2", text))
     text = _NON_WORD.sub("_", text).strip("_").lower()
     text = re.sub(r"_+", "_", text)
@@ -120,10 +120,10 @@ def clean_identifier(raw: object) -> str:
 
 
 def clean_column_names(raw_names: List[object]) -> List[Tuple[str, str]]:
-    """Return ``[(source_name, clean_name)]`` with empties, duplicates and lineage clashes resolved.
+    """Return [(source_name, clean_name)] with empties, duplicates and lineage clashes resolved.
 
-    A source column called ``tenant_id`` (or any lineage name) becomes
-    ``source_tenant_id`` so it can never be mistaken for the platform's tenant column.
+    A source column called tenant_id (or any lineage name) becomes
+    source_tenant_id so it can never be mistaken for the platform's tenant column.
     """
     used = set(LINEAGE_COLUMNS)
     result: List[Tuple[str, str]] = []
@@ -156,11 +156,11 @@ def tenant_from_folder(folder_name: str) -> str:
 
 
 def discover(landing_dir: Path, limits: Optional[GateLimits] = None) -> Iterator[LandedUnit]:
-    """Yield units found under ``<landing>/<tenant folder>/**``.
+    """Yield units found under <landing>/<tenant folder>/**.
 
     Dataset name is the cleaned file name. A workbook with several non-empty
-    sheets yields one unit per sheet named ``<file>__<sheet>``.
-    Hidden files, the ``rejected`` folder and unsupported files are ignored here;
+    sheets yields one unit per sheet named <file>__<sheet>.
+    Hidden files, the rejected folder and unsupported files are ignored here;
     unsupported files that look like data are still surfaced so the gate can reject them.
     """
     for tenant_dir in sorted(p for p in landing_dir.iterdir() if p.is_dir()):
@@ -195,7 +195,7 @@ def discover(landing_dir: Path, limits: Optional[GateLimits] = None) -> Iterator
 # --------------------------------------------------------------------------
 
 def gate_check(path: Path, limits: Optional[GateLimits] = None) -> None:
-    """Raise :class:`FileRejected` with a human-readable reason if the file must not be read."""
+    """Raise :class:FileRejected with a human-readable reason if the file must not be read."""
     limits = limits or GateLimits.from_env()
     suffix = path.suffix.lower()
     if suffix == ".zip" or suffix in {".gz", ".tar", ".7z", ".rar"}:

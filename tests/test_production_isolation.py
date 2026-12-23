@@ -48,6 +48,38 @@ class TestProductionDoesNotUseDemo(unittest.TestCase):
         self.assertNotIn("examples", ingest_bronze.DATA_DIR.parts)
 
 
+class TestReadersUseSnapshots(unittest.TestCase):
+    """Nothing may go back to choosing "the latest file/profile/output by time"; snapshot_reader is the one place."""
+
+    # name -> files allowed to refer to it
+    ALLOWED = {
+        "get_previous_successful_output": {
+            "transform/silver/schema_registry.py",   # the definition
+            "transform/silver/pipeline.py",          # Silver's own idempotency: only the latest output still exists on S3
+            "scripts/snapshot_reader.py",            # the readers' entry point
+        },
+        "get_latest_success_manifests": set(),
+        "get_latest_profile": set(),
+    }
+
+    def test_time_based_selectors_are_gone_or_confined(self):
+        offenders = []
+        for path in _production_files():
+            rel = path.relative_to(PROJECT_ROOT).as_posix()
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                name = node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) \
+                    else node.name if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) else None
+                if name in self.ALLOWED and rel not in self.ALLOWED[name]:
+                    offenders.append(f"{rel}: {name}")
+        self.assertEqual(sorted(set(offenders)), [])
+
+    def test_the_readers_go_through_snapshot_reader(self):
+        for script in ("classify_bronze", "resolve_contracts", "build_catalog", "load_clickhouse", "evaluate_serving"):
+            with self.subTest(script=script):
+                text = (PROJECT_ROOT / "scripts" / f"{script}.py").read_text(encoding="utf-8")
+                self.assertIn("from snapshot_reader import", text)
+
+
 class TestEmptyLandingZoneFails(unittest.TestCase):
     def _run_main(self, landing: Path):
         import ingest_bronze

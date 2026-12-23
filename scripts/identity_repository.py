@@ -14,10 +14,16 @@ Every function is idempotent and runs in one transaction.
 """
 
 from dataclasses import dataclass
-import hashlib
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from pathlib import Path
+import sys
+from typing import Dict, List, Optional, Sequence, Tuple
 
-from init_metadata import get_connection
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from ingestion.identity import fingerprint_checksums  # noqa: E402,F401  (re-exported: callers use it from here)
+from init_metadata import get_connection  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -36,11 +42,6 @@ class Snapshot:
     fingerprint: str
     artifact_ids: Tuple[str, ...]
     created: bool
-
-
-def fingerprint_checksums(checksums: Iterable[str]) -> str:
-    """Order-independent fingerprint of a set of content checksums."""
-    return hashlib.sha256("\n".join(sorted(set(checksums))).encode("utf-8")).hexdigest()
 
 
 def _ensure_dataset(cur, tenant_external_id: str, dataset: str, display_name: Optional[str] = None) -> Tuple[str, str]:
@@ -215,8 +216,29 @@ def create_snapshot(
         return Snapshot(snapshot_id, tenant_uuid, dataset_id, fingerprint, tuple(wanted), created)
 
 
+def activate_snapshot(snapshot_id: str) -> None:
+    """Make this snapshot the one its dataset is currently at.
+
+    Re-ingesting earlier content returns that earlier snapshot, so activating it again is how a dataset
+    goes back; no history is rewritten, only the pointer moves.
+    """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE logical_datasets d
+            SET current_snapshot_id = s.id, current_snapshot_since = NOW()
+            FROM dataset_snapshots s
+            WHERE s.id = %s AND d.id = s.logical_dataset_id AND d.tenant_uuid = s.tenant_uuid
+            """,
+            (snapshot_id,),
+        )
+
+
 def snapshot_run(ingestion_run_id: str) -> List[Snapshot]:
-    """Seal one snapshot per (tenant, dataset) from the files this run ingested or confirmed.
+    """Seal one snapshot per (tenant, dataset) from the files this run ingested or confirmed, and make it current.
+
+    A dataset none of whose files were ingested or confirmed in this run (for instance its new file was
+    refused) keeps the snapshot it already had.
 
     A new file for a dataset replaces the previous one (that is how Bronze/Silver treat it today), so
     a snapshot holds the artifacts of one run, not the dataset's whole history.
@@ -235,4 +257,7 @@ def snapshot_run(ingestion_run_id: str) -> List[Snapshot]:
         grouped: Dict[Tuple[str, str], List[str]] = {}
         for tenant, dataset, artifact_id in cur.fetchall():
             grouped.setdefault((tenant, dataset), []).append(str(artifact_id))
-    return [create_snapshot(t, d, ids, ingestion_run_id) for (t, d), ids in sorted(grouped.items())]
+    snapshots = [create_snapshot(t, d, ids, ingestion_run_id) for (t, d), ids in sorted(grouped.items())]
+    for snapshot in snapshots:
+        activate_snapshot(snapshot.id)
+    return snapshots

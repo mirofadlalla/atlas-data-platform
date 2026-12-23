@@ -186,7 +186,8 @@ def infer_type(stats: Dict[str, Any], physical_type: str, cfg: ProfileConfig) ->
         return {"inferred_type": physical_type.upper(), "parse_rate": 1.0, "notes": {"native_type": True}}
 
     thr = cfg.parse_threshold
-    rate = lambda n: (n or 0) / nn  # noqa: E731
+    rate = lambda n: (n or 0) / nn  # noqa: E731retrun n
+
 
     if rate(stats["bool_n"]) >= thr and (stats["dist"] or 0) <= 2:
         return {"inferred_type": "BOOLEAN", "parse_rate": rate(stats["bool_n"]), "notes": notes}

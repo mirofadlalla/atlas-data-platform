@@ -124,6 +124,7 @@ def build_catalog(
             "grain": pk,
             "row_count": load.get("row_count", profile.get("row_count")),
             "freshness": load.get("loaded_at"),
+            "snapshot_id": load.get("snapshot_id"),
             "temporal_column": temporal_column(contract),
             "columns": [
                 _column_entry(c, prof_cols.get(c["name"], {}), cols, ((overrides.get(name) or {}).get("columns") or {}).get(c["name"], {}))
@@ -152,10 +153,15 @@ def build_catalog(
         for r in rollups
     ]
 
-    fingerprint = hashlib.sha256(
-        json.dumps({"contracts": sorted((n, c.get("contract_hash")) for n, c in contracts.items()),
-                    "metrics": [m["table"] for m in metrics], "o": overrides}, sort_keys=True, default=str).encode()
-    ).hexdigest()
+    identity = {"contracts": sorted((n, c.get("contract_hash")) for n, c in contracts.items()),
+                "metrics": [m["table"] for m in metrics], "o": overrides}
+    # The catalog describes the data that is served, so a new data snapshot is a new catalog version (its row
+    # counts and freshness would otherwise stay as they were until a contract happened to change). Left out
+    # when no snapshot is known, so catalogs built before snapshots keep their fingerprint.
+    served_snapshots = sorted((n, loads[n]["snapshot_id"]) for n in contracts if loads.get(n, {}).get("snapshot_id"))
+    if served_snapshots:
+        identity["data"] = served_snapshots
+    fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True, default=str).encode()).hexdigest()
     return {
         "catalog_version": CATALOG_VERSION,
         "tenant_id": tenant_id,

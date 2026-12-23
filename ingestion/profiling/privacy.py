@@ -12,7 +12,7 @@ Values are retained for a column only when all of these hold:
 * every retained value is a single short word/code (no spaces) and matches no detector (email,
   phone, national id, card, IBAN, IP address, URL, long digit runs).
 
-These are heuristics, not a guarantee: a person's name in a column called ``ref`` with few distinct
+These are heuristics, not a guarantee: a person's name in a column called ref with few distinct
 values would pass. The approved contract (a person reviews each first contract) and the serving
 layer's restricted-column handling remain the controls; automated PII detection is never complete.
 """
@@ -168,9 +168,9 @@ def check_values(values: Iterable[Any], max_chars: int = MAX_RETAINED_VALUE_CHAR
 # --------------------------------------------------------------------------
 
 def scrub_legacy_profile(profile: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
-    """Apply the current policy to a stored profile: drop ``samples``, drop ``top_values`` that fail it.
+    """Apply the current policy to a stored profile: drop samples, drop top_values that fail it.
 
-    Returns ``(scrubbed_copy, changed)``. Running it again changes nothing.
+    Returns (scrubbed_copy, changed). Running it again changes nothing.
     """
     scrubbed = copy.deepcopy(profile)
     changed = False

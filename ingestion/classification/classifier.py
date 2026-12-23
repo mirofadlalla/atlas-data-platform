@@ -294,7 +294,7 @@ def _name_score(child_col: str, parent_dataset: str, parent_col: str) -> Tuple[f
         return 0.4, "shared name tokens"
     return 0.0, ""
 
-
+# check how many distinct values of the child column exist in the parent column
 def _containment(con, child: Path, child_col: str, parent: Path, parent_col: str) -> Tuple[int, int]:
     def distinct_values(path: Path, col: str) -> str:
         return (
@@ -310,6 +310,11 @@ def _containment(con, child: Path, child_col: str, parent: Path, parent_col: str
 
 
 def infer_relationships(datasets: Dict[str, "DatasetInput"], results: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    '''
+    Infer foreign-key relationships between datasets, returning a list of dicts with
+    child_dataset, child_column, parent_dataset, parent_column, containment,
+    orphan_values, cardinality, confidence, and evidence.
+    '''
     found: List[Dict[str, Any]] = []
     with duckdb.connect() as con:
         for parent_name, parent in datasets.items():

@@ -38,7 +38,7 @@ class ObjectInfo:
 class UploadStorageSettings:
     bucket: str = "atlas-uploads"
     endpoint_url: Optional[str] = None
-    public_endpoint_url: Optional[str] = None
+    public_endpoint_url: Optional[str] = None # The public endpoint URL is used for presigned URLs, which must match the host that will access them. If not provided, it defaults to the internal endpoint URL.
     region: str = "us-east-1"
     access_key: str = ""
     secret_key: str = ""

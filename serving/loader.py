@@ -28,6 +28,8 @@ class DatasetLoad:
     status: str  # LOADED | SKIPPED | HELD | FAILED
     rows: int = 0
     detail: str = ""
+    snapshot_id: Optional[str] = None   # the snapshot the served data was built from
+    stale: bool = False                 # True when that is not the dataset's current snapshot
 
 
 @dataclass
@@ -132,7 +134,12 @@ class ServingLoader:
     # ------------------------------------------------------------------
 
     def _load_dataset(self, tenant_id, db, dataset, contract, output, force) -> DatasetLoad:
-        source_key = output.get("manifest_s3_key") or output.get("silver_s3_prefix")
+        # Silver always writes the same manifest key (``<prefix>_manifest.json``), so that key alone cannot tell
+        # a republished dataset from an unchanged one. The Silver run that published the files can.
+        manifest = output.get("manifest_s3_key") or output.get("silver_s3_prefix")
+        source_key = f"{manifest}@{output['silver_run_id']}" if output.get("silver_run_id") else manifest
+        snapshot_id, stale = output.get("snapshot_id"), bool(output.get("stale"))
+        note = self._stale_note(output) if stale else ""
         last = self.load_log.get_last(tenant_id, dataset)
         if (
             not force and last
@@ -141,7 +148,9 @@ class ServingLoader:
             and last["loader_version"] == LOADER_VERSION
             and self.ch.exists_table(db, dataset)
         ):
-            return DatasetLoad(dataset, "SKIPPED", rows=last["row_count"], detail="Silver output and contract unchanged")
+            return DatasetLoad(dataset, "SKIPPED", rows=last["row_count"],
+                               detail=("Silver output and contract unchanged" + note),
+                               snapshot_id=snapshot_id, stale=stale)
 
         arrow = to_arrow(self.silver_reader(output["silver_s3_prefix"]), contract)
         staging = ddl.staging_name(dataset)
@@ -159,9 +168,16 @@ class ServingLoader:
         self.load_log.record(
             tenant_id=tenant_id, dataset=dataset, silver_source=source_key,
             contract_hash=contract["contract_hash"], loader_version=LOADER_VERSION,
-            row_count=arrow.num_rows,
+            row_count=arrow.num_rows, snapshot_id=snapshot_id,
         )
-        return DatasetLoad(dataset, "LOADED", rows=arrow.num_rows)
+        return DatasetLoad(dataset, "LOADED", rows=arrow.num_rows, detail=note.strip(), snapshot_id=snapshot_id, stale=stale)
+
+    @staticmethod
+    def _stale_note(output) -> str:
+        return (
+            f" [STALE: serving snapshot {output.get('snapshot_id') or 'unlinked'}, but the dataset is at "
+            f"{output.get('current_snapshot_id')}; Silver has not processed it yet]"
+        )
 
     def _build_gold_and_access(self, tenant_id, db, served, report: LoadReport) -> None:
         rollups = ddl.rollup_specs(served, max_objects=self.max_rollups)

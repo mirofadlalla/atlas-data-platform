@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 # Only what the API imports: no Spark, DuckDB or pandas.
 COPY api/ api/
+COPY ingestion/identity.py ingestion/identity.py
 COPY ingestion/ingestors/file_types.py ingestion/ingestors/file_types.py
 COPY ingestion/uploads/ ingestion/uploads/
 COPY scripts/init_metadata.py scripts/identity_repository.py scripts/upload_sessions.py scripts/

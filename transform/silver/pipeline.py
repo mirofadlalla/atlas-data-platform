@@ -228,6 +228,7 @@ class SilverPipeline:
 
                     for dataset in execution_order(list(tenant_datasets.keys()), tenant_specs):
                         records = tenant_datasets[dataset]
+                        snapshot_id = self.silver_repo.resolve_snapshot_id(tenant_id, dataset, records)
                         if self.require_contract and not self.legacy_transformations and dataset not in tenant_specs:
                             # No approved contract and no pack: nothing defines this dataset's schema or rules.
                             # (Not recorded as a Silver output row: the DB only allows SUCCESS/SKIPPED/FAILED.)
@@ -259,6 +260,7 @@ class SilverPipeline:
                             )
                             self.silver_repo.record_dataset_output(
                                 silver_run_id=silver_run_id,
+                                snapshot_id=snapshot_id,
                                 tenant_id=tenant_id,
                                 dataset=dataset,
                                 schema_version=None,
@@ -298,6 +300,7 @@ class SilverPipeline:
                                 tenant_refs=tenant_refs,
                                 temp_root=temp_root,
                                 force=force,
+                                snapshot_id=snapshot_id,
                             )
                             summaries.append(summary)
                             if silver_df is not None:
@@ -308,6 +311,7 @@ class SilverPipeline:
                             err = str(exc)[:4000]
                             self.silver_repo.record_dataset_output(
                                 silver_run_id=silver_run_id,
+                                snapshot_id=snapshot_id,
                                 tenant_id=tenant_id,
                                 dataset=dataset,
                                 schema_version=None,
@@ -413,6 +417,7 @@ class SilverPipeline:
         tenant_refs: Dict[str, DataFrame],
         temp_root: Path,
         force: bool,
+        snapshot_id: Optional[str] = None,
     ) -> Tuple[SilverDatasetSummary, Optional[DataFrame]]:
         input_checksums = sorted(r.checksum for r in records)
         spec, contract_doc = self._spec_and_contract(tenant_id, dataset)
@@ -421,6 +426,10 @@ class SilverPipeline:
         active_schema = active_schemas.get((tenant_id, dataset))
 
         if not force and active_schema is not None:
+            # Silver keeps ONE published version per dataset (the writer replaces the prefix in place), so the
+            # only output that matches what is on S3 is the latest one. An older snapshot's output record must
+            # never be reused: its files are gone. The snapshot id is recorded so readers can tell whether the
+            # published data is the dataset's current snapshot.
             prev = self.silver_repo.get_previous_successful_output(tenant_id, dataset)
             if (
                 prev is not None
@@ -440,6 +449,7 @@ class SilverPipeline:
                 )
                 self.silver_repo.record_dataset_output(
                     silver_run_id=silver_run_id,
+                    snapshot_id=snapshot_id,
                     tenant_id=tenant_id,
                     dataset=dataset,
                     schema_version=prev["schema_version"],
@@ -558,6 +568,7 @@ class SilverPipeline:
 
         self.silver_repo.record_dataset_output(
             silver_run_id=silver_run_id,
+            snapshot_id=snapshot_id,
             tenant_id=tenant_id,
             dataset=dataset,
             schema_version=evolution_report.schema_version,

@@ -6,18 +6,18 @@ Create Date: 2026-12-16
 
 Separates what used to be one thing (a file name) into:
 
-* ``tenants``            a tenant has a stable UUID; ``external_id`` is the name used so far
+* tenants            a tenant has a stable UUID; external_id is the name used so far
                          (the landing folder name) and is what an auth layer will map to the UUID.
-* ``logical_datasets``   the dataset a tenant thinks in terms of ("orders"), unique per tenant.
-* ``upload_artifacts``   one immutable uploaded file, identified by its content checksum.
-                         ``display_filename`` is only a label.
-* ``dataset_snapshots``  an immutable, consistent set of artifacts of one logical dataset,
+* logical_datasets   the dataset a tenant thinks in terms of ("orders"), unique per tenant.
+* upload_artifacts   one immutable uploaded file, identified by its content checksum.
+                         display_filename is only a label.
+* dataset_snapshots  an immutable, consistent set of artifacts of one logical dataset,
                          identified by a fingerprint of their checksums.
-* ``snapshot_artifacts`` the members of a snapshot.
+* snapshot_artifacts the members of a snapshot.
 
-Cross-tenant mixing is impossible at the database level: every link carries ``tenant_uuid`` and
-``logical_dataset_id`` in a composite foreign key. Existing ``ingestion_manifest`` rows are backfilled
-and linked through the new nullable ``artifact_id``; the old text ``tenant_id`` columns elsewhere are
+Cross-tenant mixing is impossible at the database level: every link carries tenant_uuid and
+logical_dataset_id in a composite foreign key. Existing ingestion_manifest rows are backfilled
+and linked through the new nullable artifact_id; the old text tenant_id columns elsewhere are
 left alone for now.
 """
 

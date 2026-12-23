@@ -20,11 +20,11 @@ if str(PROJECT_ROOT) not in sys.path:
 from init_metadata import (  # noqa: E402
     get_approved_contract,
     get_last_serving_load,
-    get_latest_success_manifests,
     list_tenants,
     record_serving_load,
 )
 from quality.bronze.manifest_repository import ManifestRepository  # noqa: E402
+from snapshot_reader import list_current_datasets, serving_output  # noqa: E402
 from quality.bronze.s3_storage import S3Storage  # noqa: E402
 from serving.clickhouse_client import ClickHouseClient  # noqa: E402
 from serving.loader import ServingLoader, make_silver_reader  # noqa: E402
@@ -54,7 +54,7 @@ def build_loader() -> ServingLoader:
     return ServingLoader(
         ch=ClickHouseClient.admin_from_env(),
         contract_provider=contract_provider,
-        output_provider=silver_repo.get_previous_successful_output,
+        output_provider=lambda tenant, dataset: serving_output(silver_repo, tenant, dataset),
         silver_reader=make_silver_reader(s3),
         load_log=PostgresLoadLog(),
         agent_secret=os.environ["ATLAS_AGENT_SECRET"],
@@ -67,11 +67,14 @@ def main(tenants, force: bool) -> int:
     loader = build_loader()
     failed = False
     for tenant in tenants:
-        datasets = [m["dataset"] for m in get_latest_success_manifests(tenant)]
+        datasets = [c.dataset for c in list_current_datasets(tenant)]   # the datasets that have a current snapshot
         report = loader.load_tenant(tenant, datasets, force=force)
         print(f"{tenant} -> {report.database}: {len(report.rollups)} rollups, {len(report.views)} join views")
         for d in report.datasets:
             print(f"  {d.status:<8} {d.dataset:<24} {d.rows:>9} rows  {d.detail}")
+        stale = [d.dataset for d in report.datasets if d.stale]
+        if stale:
+            print(f"  STALE: {', '.join(stale)} serve data from an earlier snapshot than the dataset is at")
         failed = failed or report.failed
     return 1 if failed else 0
 
